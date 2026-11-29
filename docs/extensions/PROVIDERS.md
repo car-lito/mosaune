@@ -1,3 +1,5 @@
+Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
+
 ## Références d’images — 0.0.84
 
 Un adaptateur approuvé peut implémenter `ImageReferenceProvider.ImageReferenceKinds(ref string) []string` pour exposer ses images par `GET /api/v1/metadata/images/{provider}?ref=…`. Cette méthode doit être pure, rapide et sans entrée/sortie : elle valide une référence opaque et renvoie ses types de médias autorisés. Une liste vide refuse la référence. Elle ne télécharge rien ; `Artwork` reste responsable de l’obtention des octets via les transports autorisés et bornés du fournisseur.

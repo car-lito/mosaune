@@ -25,6 +25,13 @@ Une demande explicite du propriétaire peut changer ces décisions : mettre alor
 
 ## Méthode de travail
 
+Pour tout changement de formulaire, de secret ou de contrat HTTP, lire les [règles de contrat et de formulaire](docs/development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires) avant d’éditer. Elles tirent les leçons des régressions 0.0.86–90 :
+
+- Séparer données reçues et données envoyées. Construire les requêtes avec une liste explicite de champs acceptés ; ne pas renvoyer tout l’objet d’affichage. Garder le refus serveur des champs inconnus et vérifier les données réellement produites par l’interface.
+- Une clé opaque reste inchangée sauf normalisation déclarée par son schéma. Une saisie vide ne doit pas devenir une suppression implicite. Validation et écriture doivent utiliser le même champ déclaré, avec contrôle de révision au moment de l’écriture.
+- Un rechargement automatique vérifie les modifications de l’utilisateur avant la requête **et à son retour**. Les changements de propriétaire, de paquet et les réponses périmées font partie du cycle de vie du formulaire.
+- Un test de fonction auxiliaire ou de texte source ne prouve pas le parcours complet. Rapporter séparément tests ciblés, essais UI et CI du commit concerné ; ne pas déduire une validation absente d’un résultat vert.
+
 Privilégier commandes et tests adaptés ; éviter les vérifications répétitives par navigateur. Le propriétaire peut participer aux essais visuels. Expliquer les résultats en français accessible et brièvement. Les critères de sortie font foi, pas un pourcentage calculé artificiellement.
 
 Vérifier l’état Git avant d’éditer et préserver les changements existants. Ne pas utiliser le catalogue ou les médias personnels comme fixtures. Ne pas lancer d’agents parallèles sauf demande explicite.
