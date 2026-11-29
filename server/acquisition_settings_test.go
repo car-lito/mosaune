@@ -113,6 +113,28 @@ func TestAcquisitionSettingsAPI(t *testing.T) {
 			t.Fatal("connector kind missing", v.ID, v.Kind)
 		}
 	}
+	// The form sends back what it received, minus its display-only fields
+	// (web/src/acquisition.ts connectorPayload). The server keeps refusing
+	// unknown fields such as kind: it decides the connector's kind itself.
+	var raw []map[string]any
+	if err := json.Unmarshal(result.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, sent := range raw {
+		if sent["id"] != cfg.ID {
+			continue
+		}
+		if r := call(t, h, "POST", "/api/v1/acquisition/test", token, sent); r.Code != 400 {
+			t.Fatal("display-only fields accepted", r.Code)
+		}
+		delete(sent, "kind")
+		delete(sent, "form")
+		delete(sent, "formError")
+		sent["key"] = cfg.Key
+		if r := call(t, h, "POST", "/api/v1/acquisition/test", token, sent); r.Code != 200 {
+			t.Fatal("form payload refused", r.Code, r.Body.String())
+		}
+	}
 	for _, revision := range []string{"", "stale"} {
 		input := struct {
 			arrConfig

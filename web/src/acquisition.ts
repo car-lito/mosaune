@@ -10,6 +10,13 @@ export function connectorKindLabels(kind:string):{title:string;plural:string}|nu
  if(kind==='series')return {title:'Séries',plural:'séries'};
  return null;
 }
+// The settings view carries display-only data (kind, form, formError). The
+// server refuses unknown fields and decides the kind itself, so test and save
+// send only the fields it accepts, listed explicitly.
+export function connectorPayload(config:DownloadConfig,extra:{enabled?:boolean}={}){
+ const {id,url,key,configured,enabled,profile,root,library,formRevision}=config;
+ return {id,url,key,configured,enabled,profile,root,library,formRevision,...extra};
+}
 export async function acquisition<T>(token:string,path:string,method='GET',body?:unknown):Promise<T>{
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),120000);
  try {const r=await fetch('/api/v1/acquisition/'+path,{method,headers:{'Content-Type':'application/json','X-Mosaune-Token':token},body:body===undefined?undefined:JSON.stringify(body),signal:controller.signal});if(r.status===204)return undefined as T;const data=await r.json();if(!r.ok)throw new Error(data.error||'Opération indisponible.');return data;}

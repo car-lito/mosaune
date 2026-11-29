@@ -1,3 +1,8 @@
+## 0.0.90 — correction des réglages Téléchargements
+
+- Régression de la 0.0.89 : le formulaire renvoyait le champ d’affichage `kind`, que le serveur refuse ; « Tester la connexion » et « Enregistrer » échouaient avec « Données invalides ». Le formulaire n’envoie plus que les champs acceptés, listés explicitement (`connectorPayload`). Le serveur garde sa validation stricte et détermine lui-même le type du connecteur.
+- Tests : données réellement envoyées par le formulaire côté web, et côté serveur refus du champ `kind` puis acceptation de la réponse de réglages sans ses champs d’affichage.
+
 ## 0.0.89 — écrans Téléchargements sans nom de connecteur (E1)
 
 - `acquisitionconfig.Connectors` devient la liste unique des connecteurs approuvés et de leur type de médias ; routes, suivi, contrôles de paquets et nettoyage la parcourent au lieu de nommer Radarr et Sonarr. Les migrations gardent leurs listes figées.

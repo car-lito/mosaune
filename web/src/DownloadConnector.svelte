@@ -1,5 +1,5 @@
 <script lang="ts">
- import {acquisition,connectorKindLabels,type DownloadConfig,type DownloadOptions} from './acquisition';
+ import {acquisition,connectorKindLabels,connectorPayload,type DownloadConfig,type DownloadOptions} from './acquisition';
  export let initial:DownloadConfig;export let token:string;export let libraries:{id:string;name:string;kind:string;path?:string}[];export let refresh:()=>Promise<void>;
  let config:DownloadConfig={...initial,key:''};let options:DownloadOptions|undefined;let busy=false;let message='';let error='';let verified='';
  let addingFolder=false;let folderPath='';let folderName='';let addedFolders:typeof libraries=[];
@@ -10,10 +10,10 @@
  $: folders=[...libraries,...addedFolders.filter(a=>!libraries.some(l=>l.id===a.id))].filter(l=>l.kind===kind);
  $: selectedFolder=folders.find(l=>l.id===config.library);
  $: signature=config.url+'\n'+config.key;
- function payload(){const {form,formError,...input}=config;return input;}
+ function payload(){return connectorPayload(config);}
  async function reload(){busy=true;error='';try{const all=await acquisition<DownloadConfig[]>(token,'settings');const current=all.find(c=>c.id===config.id);if(!current)throw new Error('Connecteur indisponible.');config={...current,key:''};options=undefined;verified='';}catch(e){error=e instanceof Error?e.message:'Réglages indisponibles.';}finally{busy=false;}}
  async function test(){busy=true;message='';error='';try{const data=await acquisition<{config:DownloadConfig;options:DownloadOptions}>(token,'test','POST',payload());options=data.options;config={...data.config,key:config.key};verified=config.url+'\n'+config.key;if(!options.profiles.some(p=>p.id===config.profile))config.profile=options.profiles[0]?.id??0;if(!options.roots.some(p=>p.path===config.root))config.root=options.roots[0]?.path??'';message='Connexion réussie. Aucun téléchargement demandé.';}catch(e){error=e instanceof Error?e.message:'Connexion impossible.';options=undefined;}finally{busy=false;}}
- async function save(){busy=true;message='';error='';try{const data=await acquisition<{config:DownloadConfig;options:DownloadOptions}>(token,'settings','PUT',{...payload(),enabled:true});config={...data.config,key:''};options=data.options;verified=config.url+'\n';message='Réglages enregistrés. Le connecteur est actif.';}catch(e){error=e instanceof Error?e.message:'Enregistrement impossible.';}finally{busy=false;}}
+ async function save(){busy=true;message='';error='';try{const data=await acquisition<{config:DownloadConfig;options:DownloadOptions}>(token,'settings','PUT',connectorPayload(config,{enabled:true}));config={...data.config,key:''};options=data.options;verified=config.url+'\n';message='Réglages enregistrés. Le connecteur est actif.';}catch(e){error=e instanceof Error?e.message:'Enregistrement impossible.';}finally{busy=false;}}
  async function pause(){busy=true;error='';try{await acquisition(token,config.id+'/pause','POST',{});config.enabled=false;message='Suivi Mosaune en pause. Les téléchargements déjà envoyés continuent dans '+name+'.';}catch(e){error=e instanceof Error?e.message:'Pause impossible.';}finally{busy=false;}}
  async function addFolder(){
   if(busy)return;busy=true;message='';error='';
