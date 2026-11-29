@@ -120,7 +120,7 @@ func TestProviderCredentialUsesDeclaredRulesHTTP(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if c.credential(ctx, "fixture-provider") != "key-12345" {
-		t.Fatal("declared normalization not applied")
+		t.Fatal("declared token normalization not applied")
 	}
 	// Stored in the declared field through the provider's own binding.
 	if state, _ := bound.Read(ctx); !state.SecretsConfigured["token"] || state.Revision == 0 {
@@ -163,6 +163,19 @@ func TestProviderCredentialUsesDeclaredRulesHTTP(t *testing.T) {
 	}
 	if c.credential(ctx, "fixture-provider") != "key-12345" {
 		t.Fatal("refused write changed key")
+	}
+	// Without a declared normalization, the value is stored exactly as sent:
+	// the blank check must not trim it.
+	p.failure = nil
+	if err := store.Register(ctx, "fixture.settings", optional); err != nil {
+		t.Fatal(err)
+	}
+	const spaced = "  spaced key "
+	if w = admin.request("PUT", route, map[string]string{"secret": spaced}); w.Code != 200 || strings.Contains(w.Body.String(), "spaced") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if c.credential(ctx, "fixture-provider") != spaced {
+		t.Fatal("undeclared normalization applied")
 	}
 }
 

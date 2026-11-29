@@ -1,7 +1,7 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {accountRequest} from './accounts';
- import {outsideSettingsChange} from './provider-management';
+ import {outsideSettingsChange,arrivingSettings} from './provider-management';
  export let id:string;export let token:string;export let refresh:()=>Promise<void>;
  type Field={id:string;label:string;type:'text'|'secret'|'boolean'|'select';help?:string;minLength?:number;maxLength?:number;options?:{value:string;label:string}[]};
  type Configuration={revision:number;schema:{version:number;title:string;description:string;instructions?:string[];links?:{label:string;url:string}[];fields:Field[]};values:Record<string,string|boolean>;secretsConfigured:Record<string,boolean>;services:{name:string;label:string;description:string}[];authorizationsManaged?:boolean};
@@ -14,14 +14,14 @@
  let dirty=false;let stale=false;let mounted=false;let loadedId='';let generation=0;
  $: route='extensions/'+encodeURIComponent(id)+'/configuration';
  async function loadAccess(){access=await accountRequest(token,'extensions/'+encodeURIComponent(id)+'/authorizations');accessChoices={};for(const service of access!.requested)for(const op of service.operations)accessChoices[service.name+'/'+op]=access!.granted.some(s=>s.name===service.name&&s.operations.includes(op));}
- async function load(){const request=++generation;const next:Configuration=await accountRequest(token,route);if(request!==generation)return;config=next;values={...next.values};dirty=false;stale=false;if(next.authorizationsManaged)try{await loadAccess();accessError='';}catch(e){accessError=e instanceof Error?e.message:'Accès indisponibles.';}}
+ async function load(automatic=false){const request=++generation;const next:Configuration=await accountRequest(token,route);if(request!==generation)return;if(arrivingSettings({automatic,dirty})==='warn'){stale=true;return;}config=next;values={...next.values};dirty=false;stale=false;if(next.authorizationsManaged)try{await loadAccess();accessError='';}catch(e){accessError=e instanceof Error?e.message:'Accès indisponibles.';}}
  function edit(field:string,value:string|boolean){values[field]=value;dirty=true;}
  // A new owner (other provider or package) gets a fresh form, never the old one.
  $: if(mounted&&id!==loadedId){loadedId=id;config=null;access=null;values={};clearing='';message='';error='';void load().catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');}
  function outsideChange(){
   const action=outsideSettingsChange({busy,dirty});
   if(action==='warn')stale=true;
-  else if(action==='reload')void load().catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');
+  else if(action==='reload')void load(true).catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');
  }
  async function reloadAccess(){if(busy)return;busy=true;accessError='';accessMessage='';try{await loadAccess();}catch(e){accessError=e instanceof Error?e.message:'Accès indisponibles.';}finally{busy=false;}}
  async function saveAccess(){

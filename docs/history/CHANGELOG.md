@@ -1,3 +1,9 @@
+## 0.0.88 — clés transmises intactes, saisie protégée pendant l’actualisation
+
+- Ancienne route de clé : seul le contrôle « valeur vide » ignore les espaces ; la valeur enregistrée n’est plus rognée par l’hôte. La normalisation appartient au schéma déclaré (un champ `token` retire les espaces autour, un autre champ conserve la valeur telle quelle).
+- Formulaire générique : une saisie commencée pendant un rechargement automatique n’est plus remplacée à l’arrivée de la réponse ; le formulaire conserve la saisie et signale que les réglages ont changé ailleurs. Un rechargement demandé (bouton, enregistrement, autre propriétaire) reste appliqué.
+- Tests : valeur conservée sans normalisation déclarée, et décision à l’arrivée d’un rechargement côté web.
+
 ## 0.0.87 — clés et formulaires de réglages fiabilisés
 
 - Ancienne route de clé : une valeur vide ou faite d’espaces est refusée, même si le champ déclaré l’autorise ; retirer une clé passe uniquement par `DELETE`. La clé est écrite par la liaison du fournisseur dans son champ secret déclaré : champ vérifié et champ enregistré ne peuvent plus différer, et un paquet remplacé entre-temps renvoie un conflit (409) au lieu d’être écrasé.

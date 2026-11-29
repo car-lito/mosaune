@@ -22,6 +22,12 @@ export function providerSettingsView(p:{configurationOwner?:string;requiresCrede
 export function outsideSettingsChange(s:{busy:boolean;dirty:boolean}):'ignore'|'warn'|'reload'{
  return s.busy?'ignore':s.dirty?'warn':'reload';
 }
+// What a reload does when its response arrives. An automatic reload started on
+// a clean form, but the administrator may have typed while it was in flight:
+// those edits win, and the form only warns. An explicit reload replaces them.
+export function arrivingSettings(s:{automatic:boolean;dirty:boolean}):'apply'|'warn'{
+ return s.automatic&&s.dirty?'warn':'apply';
+}
 export function providerRoute(id:string, action:'state'|'runtime'):string {
  return 'metadata/providers/'+encodeURIComponent(id)+'/'+action;
 }

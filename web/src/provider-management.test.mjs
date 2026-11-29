@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView,outsideSettingsChange} from './provider-management.ts';
+import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView,outsideSettingsChange,arrivingSettings} from './provider-management.ts';
 
 test('an outside settings change reloads a clean form but never overwrites unsaved edits',()=>{
  assert.equal(outsideSettingsChange({busy:false,dirty:false}),'reload');
@@ -8,6 +8,15 @@ test('an outside settings change reloads a clean form but never overwrites unsav
  // The form that saved is busy and already reloaded its own state.
  assert.equal(outsideSettingsChange({busy:true,dirty:true}),'ignore');
  assert.equal(outsideSettingsChange({busy:true,dirty:false}),'ignore');
+});
+
+test('edits typed while an automatic reload is in flight survive its response',()=>{
+ assert.equal(arrivingSettings({automatic:true,dirty:false}),'apply');
+ // Clean when the reload started, edited before it returned: keep the edits, warn.
+ assert.equal(arrivingSettings({automatic:true,dirty:true}),'warn');
+ // An explicit reload (button, own save, new owner) is the administrator's choice.
+ assert.equal(arrivingSettings({automatic:false,dirty:true}),'apply');
+ assert.equal(arrivingSettings({automatic:false,dirty:false}),'apply');
 });
 
 test('settings come only from the form a provider declares, whatever its name',()=>{

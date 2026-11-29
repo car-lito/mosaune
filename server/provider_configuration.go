@@ -34,7 +34,7 @@ const (
 )
 
 // putProviderCredential serves the legacy single-credential route.
-//   - An empty value is refused: removing a key is DELETE, never a blank PUT.
+//   - An empty or whitespace-only value is refused: removing a key is DELETE, never a blank PUT.
 //   - A provider declaring settings gets its own field rules, and the value is
 //     written through that same binding into the declared secret field, so the
 //     checked field and the stored field cannot differ and a package replaced
@@ -42,8 +42,9 @@ const (
 //   - A declared provider whose schema is unavailable is refused: no other
 //     provider's limits and no undeclared storage are used as a fallback.
 func (c *catalog) putProviderCredential(ctx context.Context, p MetadataProvider, secret string) error {
-	secret = strings.TrimSpace(secret)
-	if secret == "" {
+	// Only the blank check trims; the value itself is left to the declared schema
+	// (a "token" field trims, another field keeps the characters as sent).
+	if strings.TrimSpace(secret) == "" {
 		return errProviderCredentialInvalid
 	}
 	configurable, ok := p.(MetadataConfigurationProvider)
