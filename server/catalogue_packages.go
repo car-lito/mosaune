@@ -21,6 +21,10 @@ import (
 
 var catalogueKinds = []string{"films", "series", "music"}
 
+// catalogueProjectedHook is nil outside tests. Tests use it to change the
+// component between a projection and its commit, where a real disable can land.
+var catalogueProjectedHook func(kind string)
+
 func migrateCataloguePackages(db *sql.DB) error {
 	var v int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
@@ -227,7 +231,22 @@ func (c *catalog) projectCatalogue(ctx context.Context, items []media) []string 
 		if len(indices) == 0 {
 			continue
 		}
-		err := func() error {
+		if err := c.projectCatalogueKind(ctx, kind, items, indices, nil); err != nil {
+			delete(c.catalogueCache, kind)
+			warnings = append(warnings, "Organisation du catalogue "+kind+" indisponible. Les fichiers restent affichés individuellement. Vérifiez son extension dans les réglages.")
+		}
+	}
+	return warnings
+}
+
+// projectCatalogueKind sets the selected component's projection on items[i]
+// for each index. Caller holds catalogueMu. commit, when given, runs while the
+// component's session is still current (recognitionCommit): a disable, update
+// or other selection during the projection cancels it before any write, so a
+// write based on these groups never uses a component that is no longer chosen.
+func (c *catalog) projectCatalogueKind(ctx context.Context, kind string, items []media, indices []int, commit func() error) error {
+	{
+		{
 			timeout, stop := context.WithTimeout(ctx, 45*time.Second)
 			defer stop()
 			call, done, d, code, err := c.beginRecognition(timeout, "catalogue-"+kind)
@@ -247,6 +266,9 @@ func (c *catalog) projectCatalogue(ctx context.Context, items []media) []string 
 			}
 			fingerprint := hex.EncodeToString(digest.Sum(nil))
 			if cached, ok := c.catalogueCache[kind]; ok && cached.fingerprint == fingerprint {
+				if catalogueProjectedHook != nil {
+					catalogueProjectedHook(kind)
+				}
 				unlock, err := c.recognitionCommit(call)
 				if err != nil {
 					return err
@@ -255,6 +277,9 @@ func (c *catalog) projectCatalogue(ctx context.Context, items []media) []string 
 				for j, i := range indices {
 					v := cached.projections[j]
 					items[i].Catalogue = &v
+				}
+				if commit != nil {
+					return commit()
 				}
 				return nil
 			}
@@ -289,6 +314,9 @@ func (c *catalog) projectCatalogue(ctx context.Context, items []media) []string 
 				}
 			}
 			// A disable/update during computation must discard the entire late result.
+			if catalogueProjectedHook != nil {
+				catalogueProjectedHook(kind)
+			}
 			unlock, err := c.recognitionCommit(call)
 			if err != nil {
 				return err
@@ -306,12 +334,10 @@ func (c *catalog) projectCatalogue(ctx context.Context, items []media) []string 
 				}
 				c.catalogueCache[kind] = catalogueCacheEntry{fingerprint, projections}
 			}
+			if commit != nil {
+				return commit()
+			}
 			return nil
-		}()
-		if err != nil {
-			delete(c.catalogueCache, kind)
-			warnings = append(warnings, "Organisation du catalogue "+kind+" indisponible. Les fichiers restent affichés individuellement. Vérifiez son extension dans les réglages.")
 		}
 	}
-	return warnings
 }

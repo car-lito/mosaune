@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -254,8 +255,8 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			return
 		}
 		m, err := c.mediaMetadata(r.Context(), input.MediaID)
-		if err != nil || m.Kind != "music" || !canLibrary(r.Context(), m.LibraryID, m.Kind, "edit") || m.Metadata.Album == "" {
-			problem(w, 400, "Album local introuvable.")
+		if err != nil || m.Kind != "music" || !canLibrary(r.Context(), m.LibraryID, m.Kind, "edit") {
+			problem(w, 400, "Fichier musical introuvable.")
 			return
 		}
 		work, err := c.work(r.Context(), input.WorkID)
@@ -268,25 +269,17 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			problem(w, 500, "Bibliothèque indisponible.")
 			return
 		}
-		tx, err := c.db.BeginTx(r.Context(), nil)
-		if err != nil {
-			problem(w, 500, "Association impossible.")
-			return
+		_, err = c.associateAlbumGroup(r.Context(), items, m.ID, work.ID)
+		switch {
+		case errors.Is(err, errAlbumGroupUnavailable):
+			problem(w, 409, err.Error())
+		case errors.Is(err, errAlbumFilesChanged):
+			problem(w, 409, err.Error())
+		case err != nil:
+			problem(w, 500, "Association impossible. Rien n’a été enregistré.")
+		default:
+			w.WriteHeader(204)
 		}
-		defer tx.Rollback()
-		for _, item := range items {
-			if canLibrary(r.Context(), item.LibraryID, item.Kind, "edit") && item.Kind == "music" && item.Metadata != nil && strings.EqualFold(item.Metadata.Album, m.Metadata.Album) && strings.EqualFold(albumArtist(*item.Metadata), albumArtist(*m.Metadata)) {
-				if _, err = tx.ExecContext(r.Context(), `INSERT INTO album_links VALUES(?,?,?) ON CONFLICT(media_id) DO UPDATE SET work_id=excluded.work_id,revision=excluded.revision`, item.ID, work.ID, item.Revision); err != nil {
-					problem(w, 500, "Association impossible.")
-					return
-				}
-			}
-		}
-		if err = tx.Commit(); err != nil {
-			problem(w, 500, "Association impossible.")
-			return
-		}
-		w.WriteHeader(204)
 	})
 	mux.HandleFunc("PUT /api/v1/music/playlists/{id}/cover", func(w http.ResponseWriter, r *http.Request) {
 		if !allowed("music") {
@@ -350,12 +343,6 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		w.Header().Set("Cache-Control", "private,no-cache")
 		http.ServeContent(w, r, "cover.jpg", time.Time{}, bytes.NewReader(data))
 	})
-}
-func albumArtist(m Metadata) string {
-	if m.AlbumArtist != "" {
-		return m.AlbumArtist
-	}
-	return m.Artist
 }
 
 // Retain saved cover references in API responses after ordinary playlist edits.

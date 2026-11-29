@@ -1,3 +1,13 @@
+## 0.0.93 — association d’album décidée par le catalogue musical (E2, lot 1)
+
+- L’association d’un album local à une édition utilise le groupe calculé par le composant de catalogue musical choisi, au lieu de la règle du noyau (même album, même artiste). Sans composant actif et choisi, elle est refusée avec un message clair ; aucune règle de remplacement n’est utilisée.
+- Une clé de groupe vide signifie « fichier seul » : seul le fichier choisi est associé.
+- Groupe et écriture partagent la même session du composant : une désactivation, une mise à jour ou un autre choix pendant le calcul annule l’écriture. Droits d’édition et révision de chaque fichier sont revérifiés dans la transaction ; un fichier modifié annule toute l’association.
+- Le fichier choisi n’a plus besoin d’un nom d’album dans ses informations : c’est le composant qui décide.
+- Audit E2 : les playlists sont reclassées comme « mixtes » (la règle « fichiers musicaux uniquement » reste dans le noyau).
+- Tests : remplacement du composant, clé vide, absence de composant, désactivation entre calcul et écriture (calcul neuf et cache), droits et révision.
+- Non essayé dans le navigateur.
+
 ## 0.0.92 — réglages conservés entre versions, logo d’attribution déclaré (E1)
 
 - `registerProviderSettingsFor` installe le schéma de réglages d’un paquet fournisseur pour son propre propriétaire ; TMDB et ses migrations figées passent par l’ancien nom inchangé. Testé avec un autre fournisseur : champ ajouté, champ retiré conservé mais masqué et non modifiable, retypage d’un champ rempli refusé sans effacement, retour à la version précédente, clé conservée et autre propriétaire intact.
