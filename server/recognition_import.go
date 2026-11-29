@@ -256,7 +256,9 @@ func (c *catalog) recognitionImportRoutes(mux *secureMux) {
 			problem(w, 409, err.Error())
 			return
 		}
-		sendJSON(w, 200, map[string]any{"package": p, "revision": plan.BeforeRevision, "source": "local-unverified"})
+		// previewRecognition validated the package, so its slot is known.
+		kind, _ := validateRecognitionImport(p)
+		sendJSON(w, 200, map[string]any{"package": p, "revision": plan.BeforeRevision, "source": "local-unverified", "kind": kind, "presentation": extensionSlots[kind]})
 	})
 	mux.HandleFunc("POST /api/v1/recognition-packages/import", func(w http.ResponseWriter, r *http.Request) {
 		raw, p, ok := read(w, r)

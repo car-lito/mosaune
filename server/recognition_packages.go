@@ -153,7 +153,6 @@ func (c *catalog) recognitionPackages(ctx context.Context) ([]recognitionPackage
 		return nil, 0, err
 	}
 	seen := map[string]bool{}
-	names := map[string]string{"acquisition": "Demandes Radarr et Sonarr", "music-results": "Albums et artistes MusicBrainz", "films": "Reconnaissance des films", "series": "Reconnaissance des séries", "music": "Reconnaissance musicale", "audiotags": "Informations des fichiers musicaux", "catalogue-films": "Catalogue des films", "catalogue-series": "Catalogue des séries", "catalogue-music": "Catalogue musical", "detail-series": "Fiches des séries", "detail-information": "Informations des fiches", "detail-header": "En-têtes des fiches", "detail-experience": "Comportements des fiches"}
 	for _, kind := range extractionKinds {
 		d, err := modules.Descriptor(kind)
 		if err != nil {
@@ -164,7 +163,7 @@ func (c *catalog) recognitionPackages(ctx context.Context) ([]recognitionPackage
 		if installed {
 			v = entry.Descriptor.Version
 		}
-		list = append(list, recognitionPackageView{Kind: kind, ID: d.ID, Version: v, Installed: installed, Enabled: installed && entry.Enabled, Name: names[kind], Publisher: "Mosaune", Factory: true, Selected: selected[kind] == d.ID})
+		list = append(list, recognitionPackageView{Kind: kind, ID: d.ID, Version: v, Installed: installed, Enabled: installed && entry.Enabled, Name: extensionSlots[kind].Name, Publisher: "Mosaune", Factory: true, Selected: selected[kind] == d.ID})
 		seen[d.ID] = true
 	}
 	rows, err = c.db.QueryContext(ctx, `SELECT id,kind,manifest,previous_version FROM recognition_packages ORDER BY id`)
@@ -315,7 +314,7 @@ func (c *catalog) recognitionPackageRoutes(mux *secureMux) {
 			problem(w, 500, "Modules indisponibles.")
 			return
 		}
-		sendJSON(w, 200, map[string]any{"packages": list, "revision": revision, "safeMode": c.extensionSafeMode})
+		sendJSON(w, 200, map[string]any{"packages": list, "revision": revision, "safeMode": c.extensionSafeMode, "presentations": extensionSlots})
 	})
 	mux.HandleFunc("POST /api/v1/recognition-packages/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

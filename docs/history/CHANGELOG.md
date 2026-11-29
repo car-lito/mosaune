@@ -1,3 +1,11 @@
+## 0.0.91 — écrans des modules d’analyse décrits par l’hôte (E1)
+
+- Chaque emplacement de composant (reconnaissance, catalogues, fiches, tags audio, demandes, résultats musicaux) a une description servie par le serveur (`server/extension_slots.go`) : nom, famille, textes de la fiche, accès annoncé à l’import, libellés, avertissement de retrait, messages et vues à prévenir. La liste des modules et l’aperçu d’import la transmettent.
+- `RecognitionPackages.svelte` et `RecognitionImport.svelte` n’ont plus de branche par type de module ni de nom de connecteur ; un emplacement non décrit est signalé, jamais remplacé par la description d’un autre. Les noms des emplacements dans les familles reprennent cette description.
+- Le composant « Demandes Radarr et Sonarr » s’appelle « Demandes de téléchargement ». Les résultats MusicBrainz n’affichent plus le texte d’un reconnaisseur de noms de fichiers.
+- Tests : description complète de chaque emplacement, transmission par la liste et l’aperçu, choix des textes côté web et absence de branche par type dans ces écrans.
+- Non essayé dans le navigateur.
+
 ## 0.0.90 — correction des réglages Téléchargements
 
 - Régression de la 0.0.89 : le formulaire renvoyait le champ d’affichage `kind`, que le serveur refuse ; « Tester la connexion » et « Enregistrer » échouaient avec « Données invalides ». Le formulaire n’envoie plus que les champs acceptés, listés explicitement (`connectorPayload`). Le serveur garde sa validation stricte et détermine lui-même le type du connecteur.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
@@ -232,6 +233,15 @@ func TestExternalRecognitionImportHTTPPermissions(t *testing.T) {
 	}
 	if w := upload(admin, "preview", ""); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
+	} else {
+		// The preview describes its target slot; the screen has no per-role text.
+		var preview struct {
+			Kind         string        `json:"kind"`
+			Presentation extensionSlot `json:"presentation"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &preview) != nil || preview.Kind == "" || preview.Presentation.Access != extensionSlots[preview.Kind].Access || preview.Presentation.Access == "" {
+			t.Fatal("preview without slot presentation", w.Body.String())
+		}
 	}
 	if w := upload(admin, "import", ""); w.Code != 400 {
 		t.Fatal(w.Code)

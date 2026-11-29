@@ -1,6 +1,6 @@
-# État réel — 0.0.90
+# État réel — 0.0.91
 
-Référence au 29 novembre 2026. Mosaune est un **prototype utilisable pour essais locaux**, pas encore une bêta complète à déployer sur le NAS cible. La 0.0.85 a réorganisé le dépôt et sa documentation ; la 0.0.86 rend l’écran des fournisseurs de métadonnées générique (première partie d’E1), les 0.0.87–88 fiabilisent ses clés et l’actualisation de ses formulaires, et les 0.0.89–90 retirent les noms de connecteurs des écrans Téléchargements. Aucune n’ajoute de lecteur ni ne termine l’indépendance des familles.
+Référence au 29 novembre 2026. Mosaune est un **prototype utilisable pour essais locaux**, pas encore une bêta complète à déployer sur le NAS cible. La 0.0.85 a réorganisé le dépôt et sa documentation ; la 0.0.86 rend l’écran des fournisseurs de métadonnées générique (première partie d’E1), les 0.0.87–88 fiabilisent ses clés et l’actualisation de ses formulaires, les 0.0.89–90 retirent les noms de connecteurs des écrans Téléchargements, et la 0.0.91 fait de même pour les écrans des modules d’analyse. Aucune n’ajoute de lecteur ni ne termine l’indépendance des familles.
 
 ## Fonctionnalités existantes
 
@@ -32,7 +32,7 @@ Référence au 29 novembre 2026. Mosaune est un **prototype utilisable pour essa
 
 ## Ce qui n’est pas terminé
 
-Les adaptateurs Go TMDB/MusicBrainz sont toujours embarqués. Les formulaires de reconnaissance restent spécifiques. Les écrans Téléchargements suivent le formulaire et le type de médias annoncés, mais la liste des connecteurs (Radarr, Sonarr) reste fixée par l’hôte. Des formulaires, commandes, services de profils/association/playlists, parties d’orchestration et initialisations restent dans le serveur ou l’interface. Le rôle exact de chacun doit être audité avant de les déclarer noyau générique ou extension complète. Les contrats communs ajoutés en 0.0.79–84 sont des points d’extension, pas la preuve d’une distribution indépendante de tous les adaptateurs.
+Les adaptateurs Go TMDB/MusicBrainz sont toujours embarqués. Les écrans des modules d’analyse affichent la description de chaque emplacement fournie par le serveur, mais la liste des emplacements reste fixée par l’hôte. Les écrans Téléchargements suivent le formulaire et le type de médias annoncés, mais la liste des connecteurs (Radarr, Sonarr) reste fixée par l’hôte. Des formulaires, commandes, services de profils/association/playlists, parties d’orchestration et initialisations restent dans le serveur ou l’interface. Le rôle exact de chacun doit être audité avant de les déclarer noyau générique ou extension complète. Les contrats communs ajoutés en 0.0.79–84 sont des points d’extension, pas la preuve d’une distribution indépendante de tous les adaptateurs.
 
 L’installation minimale testée désactive/omet des familles dans un exécutable qui contient encore des ressources officielles. Il reste à prouver tout le cycle de chaque famille et un exemple communautaire complet sans modification du noyau. Les contrats de confiance, migrations, budgets globaux et dépendances inter-familles doivent être finalisés.
 
