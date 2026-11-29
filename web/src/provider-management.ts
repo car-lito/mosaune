@@ -28,6 +28,12 @@ export function outsideSettingsChange(s:{busy:boolean;dirty:boolean}):'ignore'|'
 export function arrivingSettings(s:{automatic:boolean;dirty:boolean}):'apply'|'warn'{
  return s.automatic&&s.dirty?'warn':'apply';
 }
+// A provider's attribution logo, shown only when it is a file served by Mosaune
+// itself: an external address is never loaded (same rule as the server).
+export function attributionLogo(p:{attributionLogo?:string}):string{
+ const path=p.attributionLogo??'';
+ return /^\/[a-z0-9][a-z0-9.-]{0,78}\.(svg|png)$/.test(path)&&!path.includes('..')?path:'';
+}
 export function providerRoute(id:string, action:'state'|'runtime'):string {
  return 'metadata/providers/'+encodeURIComponent(id)+'/'+action;
 }

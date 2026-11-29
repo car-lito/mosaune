@@ -124,10 +124,18 @@ func providerSourceCall(client *http.Client, rate *providerRateGate, source tran
 	return call, nil
 }
 
-// Keep dormant values during rollback/removal. Only fields declared by the
-// currently installed package are exposed or writable through its settings UI.
+// registerProviderSettings keeps TMDB's existing callers, including frozen migrations.
 func registerProviderSettings(ctx context.Context, store configuration.SQLStore, schema configuration.Schema) error {
-	bound, e := store.For(tmdbConfigurationOwner)
+	return registerProviderSettingsFor(ctx, store, tmdbConfigurationOwner, schema)
+}
+
+// registerProviderSettingsFor installs a provider package's settings schema for
+// its own owner. Keep dormant values during update/rollback/removal: a field a
+// version no longer declares stays stored, hidden and not writable, and comes
+// back with a version that declares it again. Retyping a stored field is
+// refused (configuration.ErrIncompatible), never erased.
+func registerProviderSettingsFor(ctx context.Context, store configuration.SQLStore, owner string, schema configuration.Schema) error {
+	bound, e := store.For(owner)
 	if e != nil {
 		return e
 	}
@@ -143,7 +151,7 @@ func registerProviderSettings(ctx context.Context, store configuration.SQLStore,
 			}
 		}
 	}
-	if err := store.Register(ctx, tmdbConfigurationOwner, schema); err != nil {
+	if err := store.Register(ctx, owner, schema); err != nil {
 		return err
 	}
 	// Every package transition invalidates old forms, even with an identical

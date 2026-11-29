@@ -4,6 +4,7 @@ import (
 	"context"
 	discovery "mosaune/extensionkit/discovery/v1"
 	presentation "mosaune/extensionkit/presentation/v1"
+	"strings"
 )
 
 // MetadataProvider is the version 1, built-in provider contract. The host owns
@@ -37,8 +38,27 @@ type ProviderInfo struct {
 	ConfigurationOwner string   `json:"configurationOwner,omitempty"`
 	NetworkHosts       []string `json:"networkHosts"`
 	Attribution        string   `json:"attribution"`
-	Website            string   `json:"website"`
+	// AttributionLogo is a logo the provider's terms require next to its
+	// attribution: a file served by Mosaune itself (see validAttributionLogo).
+	AttributionLogo string `json:"attributionLogo,omitempty"`
+	Website         string `json:"website"`
 }
+
+// validAttributionLogo accepts only a same-origin root file (svg or png), never
+// an external address, so showing it adds no network request.
+func validAttributionLogo(path string) bool {
+	if len(path) < 6 || len(path) > 80 || path[0] != '/' {
+		return false
+	}
+	name := path[1:]
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.') {
+			return false
+		}
+	}
+	return (strings.HasSuffix(name, ".svg") || strings.HasSuffix(name, ".png")) && !strings.HasPrefix(name, ".") && !strings.Contains(name, "..")
+}
+
 type MetadataQuery struct {
 	Kind  string
 	Title string

@@ -26,6 +26,7 @@
   import QueuePanel from './QueuePanel.svelte';
   import SearchBox from './SearchBox.svelte';
  import {acquisition,type DownloadRequest} from './acquisition';
+ import {attributionLogo} from './provider-management';
  import DownloadSettings from './DownloadSettings.svelte';import DownloadRequests from './DownloadRequests.svelte';
  import ContentPage from './ContentPage.svelte';import PersonPage from './PersonPage.svelte';
  import {groupCard,type Card} from './experience';import {waitForProgress} from './progress';import type {Work,Contributor} from './types';
@@ -245,7 +246,7 @@
  {#if status&&externalPage}<ExtensionPage owner={externalPage.owner} id={externalPage.id} {entries} {works} {kinds} {providers} token={status.token} {play} {mark} open={openResume} {playAlbum} navigate={uiNavigate} revision={uiRevision} titleChanged={title=>externalTitle=title}/>{/if}
  {#if status&&!loading&&!externalPage&&view!=='settings'&&view!=='playlists'&&view!=='requests'}{#key pageKey}{#if page?.type==='content'}<ContentPage card={page.card} {entries} {works} {providers} token={status.token} {play} enqueue={appendMusic} playlist={tracks=>playlistPending=tracks} inspect={entry=>{if(permitted(entry,"edit"))inspected=entry;else libraryError="Vous n’avez pas la permission de modifier cette fiche."}} open={openCard} person={openPerson} artist={openArtist} changed={updateWork} refresh={refreshLibrary} {mark}/>{:else if page?.type==='person'}<PersonPage {providers} provider={page.provider} id={page.id} name={page.name} {entries} token={status.token} open={openCard}/>{:else}{#if activeScreen?.owner}<ExtensionPage owner={activeScreen.owner} id={activeScreen.id} {entries} {works} {kinds} {providers} token={status.token} open={openResume} {playAlbum} {play} {mark} navigate={uiNavigate} revision={uiRevision}/>{:else}<div class="quiet-empty"><h1>Cette page n’est pas activée.</h1><p>Activez une extension d’interface pour afficher cette rubrique. Vos médias et leurs fiches sont conservés.</p><button class="secondary" onclick={()=>{navigate('settings');settingsTab='extensions';}}>Ouvrir les extensions</button></div>{/if}{/if}{/key}{/if}
  <footer><span>Projet Mosaune</span><span>Le cinéma. Les albums. Et toutes vos envies.</span></footer>
- {#if providers.length}<details class="credits"><summary>Sources des informations</summary>{#each providers as p}<p><a href={p.website} target="_blank" rel="noreferrer">{p.name}</a> — {p.attribution}</p>{#if p.id==='tmdb'}<img class="tmdb-logo" src="/tmdb-logo.svg" alt="TMDB"/>{/if}{/each}</details>{/if}
+ {#if providers.length}<details class="credits"><summary>Sources des informations</summary>{#each providers as p}<p><a href={p.website} target="_blank" rel="noreferrer">{p.name}</a> — {p.attribution}</p>{#if attributionLogo(p)}<img class="provider-logo" src={attributionLogo(p)} alt={p.name}/>{/if}{/each}</details>{/if}
  </main>
   {#if active}
     <section class:video-player={active.kind !== 'music'} class="player" aria-label="Lecteur">

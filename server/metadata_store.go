@@ -172,6 +172,9 @@ func (c *catalog) providerInfo(ctx context.Context) []ProviderInfo {
 		if configurable, ok := p.(MetadataConfigurationProvider); ok {
 			info.ConfigurationOwner = configurable.ConfigurationOwner()
 		}
+		if !validAttributionLogo(info.AttributionLogo) {
+			info.AttributionLogo = ""
+		}
 		infos = append(infos, info)
 	}
 	return infos

@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView,outsideSettingsChange,arrivingSettings} from './provider-management.ts';
+import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView,outsideSettingsChange,arrivingSettings,attributionLogo} from './provider-management.ts';
+import {readFileSync} from 'node:fs';
+
+test('attribution logos are declared by the provider and served locally',()=>{
+ for(const id of ['tmdb','another-source'])assert.equal(attributionLogo({id,attributionLogo:'/source-logo.svg'}),'/source-logo.svg');
+ // No logo is assumed from a provider name.
+ assert.equal(attributionLogo({id:'tmdb'}),'');
+ for(const bad of ['https://example.com/logo.svg','//example.com/logo.svg','/../logo.svg','/a/b.svg','/logo.gif','/Logo.svg','javascript:alert(1)'])assert.equal(attributionLogo({attributionLogo:bad}),'',bad);
+ const app=readFileSync(new URL('./App.svelte',import.meta.url),'utf8');
+ assert.doesNotMatch(app,/tmdb/i);
+});
 
 test('an outside settings change reloads a clean form but never overwrites unsaved edits',()=>{
  assert.equal(outsideSettingsChange({busy:false,dirty:false}),'reload');

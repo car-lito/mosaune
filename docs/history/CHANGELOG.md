@@ -1,3 +1,10 @@
+## 0.0.92 — réglages conservés entre versions, logo d’attribution déclaré (E1)
+
+- `registerProviderSettingsFor` installe le schéma de réglages d’un paquet fournisseur pour son propre propriétaire ; TMDB et ses migrations figées passent par l’ancien nom inchangé. Testé avec un autre fournisseur : champ ajouté, champ retiré conservé mais masqué et non modifiable, retypage d’un champ rempli refusé sans effacement, retour à la version précédente, clé conservée et autre propriétaire intact.
+- Le logo d’attribution est déclaré par le fournisseur (`attributionLogo`) au lieu d’être affiché pour l’identifiant `tmdb`. Serveur et interface n’acceptent qu’un fichier servi par Mosaune (`/nom.svg` ou `.png`), jamais une adresse externe.
+- Limite : l’installateur de paquets fournisseurs reste propre à TMDB ; la preuve porte sur la couche de réglages qu’il utilise.
+- Non essayé dans le navigateur.
+
 ## 0.0.91 — écrans des modules d’analyse décrits par l’hôte (E1)
 
 - Chaque emplacement de composant (reconnaissance, catalogues, fiches, tags audio, demandes, résultats musicaux) a une description servie par le serveur (`server/extension_slots.go`) : nom, famille, textes de la fiche, accès annoncé à l’import, libellés, avertissement de retrait, messages et vues à prévenir. La liste des modules et l’aperçu d’import la transmettent.
