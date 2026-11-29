@@ -17,6 +17,11 @@ export function providerSettingsView(p:{configurationOwner?:string;requiresCrede
  if(p.configurationOwner)return {kind:'declared',owner:p.configurationOwner};
  return p.requiresCredential?{kind:'missing'}:{kind:'none'};
 }
+// What an open settings form does when its settings changed elsewhere: its own
+// save is already reloaded, unsaved edits are never overwritten silently.
+export function outsideSettingsChange(s:{busy:boolean;dirty:boolean}):'ignore'|'warn'|'reload'{
+ return s.busy?'ignore':s.dirty?'warn':'reload';
+}
 export function providerRoute(id:string, action:'state'|'runtime'):string {
  return 'metadata/providers/'+encodeURIComponent(id)+'/'+action;
 }

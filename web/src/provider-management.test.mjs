@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView} from './provider-management.ts';
+import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView,outsideSettingsChange} from './provider-management.ts';
+
+test('an outside settings change reloads a clean form but never overwrites unsaved edits',()=>{
+ assert.equal(outsideSettingsChange({busy:false,dirty:false}),'reload');
+ assert.equal(outsideSettingsChange({busy:false,dirty:true}),'warn');
+ // The form that saved is busy and already reloaded its own state.
+ assert.equal(outsideSettingsChange({busy:true,dirty:true}),'ignore');
+ assert.equal(outsideSettingsChange({busy:true,dirty:false}),'ignore');
+});
 
 test('settings come only from the form a provider declares, whatever its name',()=>{
  for(const id of ['tmdb','another-source'])assert.deepEqual(providerSettingsView({id,configurationOwner:'example.settings',requiresCredential:true}),{kind:'declared',owner:'example.settings'});

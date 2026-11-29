@@ -1,3 +1,9 @@
+## 0.0.87 — clés et formulaires de réglages fiabilisés
+
+- Ancienne route de clé : une valeur vide ou faite d’espaces est refusée, même si le champ déclaré l’autorise ; retirer une clé passe uniquement par `DELETE`. La clé est écrite par la liaison du fournisseur dans son champ secret déclaré : champ vérifié et champ enregistré ne peuvent plus différer, et un paquet remplacé entre-temps renvoie un conflit (409) au lieu d’être écrasé.
+- Formulaire générique : il suit un changement de propriétaire de réglages, recharge un formulaire non modifié lorsque les réglages changent ailleurs, et signale sans les écraser les modifications non enregistrées. L’installation, la mise à jour, la restauration ou l’activation d’un paquet fournisseur prévient désormais les autres écrans ouverts.
+- Tests : clés vides, champ d’enregistrement, et règle d’actualisation du formulaire côté web.
+
 ## 0.0.86 — réglages des fournisseurs déclarés (E1, première partie)
 
 - L’écran « Affiches et fournisseurs » n’a plus de guide ni de champ de clé écrit pour TMDB. Chaque fournisseur affiche le formulaire de son schéma déclaré (étapes, liens, champs, retrait de clé, autorisations), via le composant générique déjà utilisé dans Extensions. La liste des fournisseurs annonce ce formulaire par `configurationOwner`.

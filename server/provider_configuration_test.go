@@ -122,8 +122,28 @@ func TestProviderCredentialUsesDeclaredRulesHTTP(t *testing.T) {
 	if c.credential(ctx, "fixture-provider") != "key-12345" {
 		t.Fatal("declared normalization not applied")
 	}
+	// Stored in the declared field through the provider's own binding.
+	if state, _ := bound.Read(ctx); !state.SecretsConfigured["token"] || state.Revision == 0 {
+		t.Fatal("key not stored in declared field", state.SecretsConfigured)
+	}
 	if w := admin.request("PUT", "/api/v1/metadata/providers/tmdb", map[string]string{"secret": "key-123456"}); w.Code != 400 {
 		t.Fatal("tmdb rules not applied", w.Code)
+	}
+	// A blank value is not a removal, even when the declared field allows it.
+	optional := configuration.Schema{Version: 1, Title: "Clé facultative", Fields: []configuration.Field{{ID: "token", Label: "Clé", Type: "secret", MaxLength: 16}}}
+	if err := store.Register(ctx, "fixture.settings", optional); err != nil {
+		t.Fatal(err)
+	}
+	for _, blank := range []string{"", "   ", "\t\n"} {
+		if w := admin.request("PUT", route, map[string]string{"secret": blank}); w.Code != 400 {
+			t.Fatal("blank key accepted", w.Code)
+		}
+	}
+	if c.credential(ctx, "fixture-provider") != "key-12345" {
+		t.Fatal("blank PUT removed key")
+	}
+	if err := store.Register(ctx, "fixture.settings", schema); err != nil {
+		t.Fatal(err)
 	}
 	w := admin.request("GET", "/api/v1/metadata/providers", nil)
 	var infos []ProviderInfo

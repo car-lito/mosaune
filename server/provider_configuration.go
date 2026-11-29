@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"mosaune/extensionkit/configuration"
 	"mosaune/extensionkit/packageformat"
 	"strings"
@@ -23,26 +22,40 @@ type MetadataCredentialProvider interface {
 	WriteCredential(context.Context, string) error
 }
 
-var (
-	errProviderSettingsUnavailable = errors.New("Réglages du fournisseur indisponibles. Vérifiez que son paquet est installé et valide dans Extensions.")
-	errProviderCredentialInvalid   = errors.New("Clé invalide. Copiez-la telle que fournie, sans espace ni préfixe.")
+// credentialInputError is a refusal the administrator can fix; its message never
+// contains the submitted value.
+type credentialInputError string
+
+func (e credentialInputError) Error() string { return string(e) }
+
+const (
+	errProviderSettingsUnavailable credentialInputError = "Réglages du fournisseur indisponibles. Vérifiez que son paquet est installé et valide dans Extensions."
+	errProviderCredentialInvalid   credentialInputError = "Clé invalide. Copiez-la telle que fournie, sans espace ni préfixe."
 )
 
-// normalizeProviderCredential applies the provider's own declared field rules
-// to the legacy single-credential route. A declared provider whose schema is
-// unavailable is refused: no other provider's limits are used as a fallback.
-func normalizeProviderCredential(ctx context.Context, p MetadataProvider, secret string) (string, error) {
+// putProviderCredential serves the legacy single-credential route.
+//   - An empty value is refused: removing a key is DELETE, never a blank PUT.
+//   - A provider declaring settings gets its own field rules, and the value is
+//     written through that same binding into the declared secret field, so the
+//     checked field and the stored field cannot differ and a package replaced
+//     meanwhile is detected (conflict) instead of overwritten.
+//   - A declared provider whose schema is unavailable is refused: no other
+//     provider's limits and no undeclared storage are used as a fallback.
+func (c *catalog) putProviderCredential(ctx context.Context, p MetadataProvider, secret string) error {
 	secret = strings.TrimSpace(secret)
+	if secret == "" {
+		return errProviderCredentialInvalid
+	}
 	configurable, ok := p.(MetadataConfigurationProvider)
 	if !ok {
-		if secret == "" || len(secret) > 2048 || strings.ContainsAny(secret, " \r\n\t") {
-			return "", errProviderCredentialInvalid
+		if len(secret) > 2048 || strings.ContainsAny(secret, " \r\n\t") {
+			return errProviderCredentialInvalid
 		}
-		return secret, nil
+		return c.setProviderCredential(ctx, p.Info().ID, secret)
 	}
 	binding, err := configurable.Configuration(ctx)
 	if err != nil {
-		return "", errProviderSettingsUnavailable
+		return errProviderSettingsUnavailable
 	}
 	field := ""
 	for _, f := range binding.schema.Fields {
@@ -50,23 +63,19 @@ func normalizeProviderCredential(ctx context.Context, p MetadataProvider, secret
 			continue
 		}
 		if field != "" {
-			return "", errors.New("Ce fournisseur déclare plusieurs clés : utilisez son formulaire de réglages.")
+			return credentialInputError("Ce fournisseur déclare plusieurs clés : utilisez son formulaire de réglages.")
 		}
 		field = f.ID
 	}
 	if field == "" {
-		return "", errors.New("Ce fournisseur ne déclare aucune clé.")
+		return credentialInputError("Ce fournisseur ne déclare aucune clé.")
 	}
 	raw, _ := json.Marshal(secret)
 	patch, err := binding.schema.NormalizePatch(configuration.Patch{Values: map[string]json.RawMessage{field: raw}})
 	if err != nil {
-		return "", errProviderCredentialInvalid
+		return errProviderCredentialInvalid
 	}
-	var normalized string
-	if json.Unmarshal(patch.Values[field], &normalized) != nil {
-		return "", errProviderCredentialInvalid
-	}
-	return normalized, nil
+	return binding.write(ctx, patch)
 }
 
 func installedProviderPackage(ctx context.Context, db configuration.Connection, id string, key ed25519.PublicKey) (packageformat.Package, error) {

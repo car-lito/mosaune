@@ -11,7 +11,9 @@
  async function load(snapshot=provider){const request=++generation;loading=true;error='';try{const next=snapshot.packages?await accountRequest(token,providerPackageRoute(snapshot.id)):null;if(request===generation)state=next;}catch(e){if(request===generation)error=e instanceof Error?e.message:'Paquet indisponible.';}finally{if(request===generation)loading=false;}}
  onMount(()=>{mounted=true;return()=>{mounted=false;generation++;}});
  $: if(mounted&&provider)void load(provider);
- async function reload(){await changed();}
+ // Package install/update/rollback and activation can change the declared form:
+ // other open settings views (e.g. Affiches et fournisseurs) must reload it.
+ async function reload(){try{await changed();}finally{window.dispatchEvent(new Event('mosaune-provider-settings'));}}
  async function toggle(action:'state'|'runtime'){
   if(busy)return;busy=true;error='';
   try{await accountRequest(token,providerRoute(provider.id,action),'PUT',{enabled:action==='state'?!provider.enabled:!provider.runtime?.enabled});await reload();}

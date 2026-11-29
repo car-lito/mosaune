@@ -24,7 +24,7 @@
   {#each providers.filter(p=>!onlyProvider||p.id===onlyProvider) as provider (provider.id)}
     {@const view=providerSettingsView(provider)}
     <div class="provider-config"><h3>{provider.name} {#if !provider.enabled}<small>Désactivé · activation dans Extensions</small>{/if}<small>{provider.configured ? (provider.requiresCredential ? 'Clé enregistrée' : 'Prêt') : 'Non connecté'}</small></h3>
-      {#if view.kind==='declared'}<ExtensionConfiguration id={view.owner} {token} refresh={changed}/>
+      {#if view.kind==='declared'}{#key view.owner}<ExtensionConfiguration id={view.owner} {token} refresh={changed}/>{/key}
       {:else if view.kind==='missing'}<p class="form-error">Ce fournisseur demande une connexion mais ne déclare pas de formulaire de réglages. Vérifiez son paquet dans Extensions.</p>
       {:else}<p>Ce fournisseur fonctionne sans clé.</p>{/if}
     </div>

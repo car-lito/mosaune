@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"mosaune/extensionkit/configuration"
 	"net/http"
 	"strings"
 	"time"
@@ -67,14 +68,16 @@ func metadataRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		if !readJSON(w, r, &input) {
 			return
 		}
-		secret, err := normalizeProviderCredential(r.Context(), p, input.Secret)
-		if err != nil {
-			problem(w, 400, err.Error())
-			return
-		}
-		err = c.setProviderCredential(r.Context(), p.Info().ID, secret)
-		if err != nil {
-			problem(w, 500, "Configuration non enregistrée.")
+		if err := c.putProviderCredential(r.Context(), p, input.Secret); err != nil {
+			var invalid credentialInputError
+			switch {
+			case errors.As(err, &invalid):
+				problem(w, 400, invalid.Error())
+			case errors.Is(err, configuration.ErrConflict):
+				problem(w, 409, "Le paquet du fournisseur a changé. Rechargez ses réglages puis réessayez.")
+			default:
+				problem(w, 500, "Configuration non enregistrée.")
+			}
 			return
 		}
 		sendJSON(w, 200, map[string]bool{"configured": true})

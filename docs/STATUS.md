@@ -1,6 +1,6 @@
-# État réel — 0.0.86
+# État réel — 0.0.87
 
-Référence au 28 novembre 2026. Mosaune est un **prototype utilisable pour essais locaux**, pas encore une bêta complète à déployer sur le NAS cible. La 0.0.85 a réorganisé le dépôt et sa documentation ; la 0.0.86 rend l’écran des fournisseurs de métadonnées générique (première partie d’E1). Aucune n’ajoute de lecteur ni ne termine l’indépendance des familles.
+Référence au 29 novembre 2026. Mosaune est un **prototype utilisable pour essais locaux**, pas encore une bêta complète à déployer sur le NAS cible. La 0.0.85 a réorganisé le dépôt et sa documentation ; la 0.0.86 rend l’écran des fournisseurs de métadonnées générique (première partie d’E1), et la 0.0.87 fiabilise ses clés et l’actualisation de ses formulaires. Aucune n’ajoute de lecteur ni ne termine l’indépendance des familles.
 
 ## Fonctionnalités existantes
 
