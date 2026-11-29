@@ -1,6 +1,6 @@
 # État réel — 0.0.92
 
-Référence au 29 novembre 2026. Mosaune est un **prototype utilisable pour essais locaux**, pas encore une bêta complète à déployer sur le NAS cible. La 0.0.85 a réorganisé le dépôt et sa documentation ; la 0.0.86 rend l’écran des fournisseurs de métadonnées générique (première partie d’E1), les 0.0.87–88 fiabilisent ses clés et l’actualisation de ses formulaires, les 0.0.89–90 retirent les noms de connecteurs des écrans Téléchargements, la 0.0.91 fait de même pour les écrans des modules d’analyse, et la 0.0.92 prouve la conservation des réglages d’un autre fournisseur entre versions et rend le logo d’attribution déclaratif. Aucune n’ajoute de lecteur ni ne termine l’indépendance des familles.
+Référence au 29 novembre 2026. Mosaune est un **prototype utilisable pour essais locaux**, pas encore une bêta complète à déployer sur le NAS cible. La 0.0.85 a réorganisé le dépôt et sa documentation ; la 0.0.86 rend l’écran des fournisseurs de métadonnées générique (première partie d’E1), les 0.0.87–88 fiabilisent ses clés et l’actualisation de ses formulaires, les 0.0.89–90 retirent les noms de connecteurs des écrans Téléchargements, la 0.0.91 fait de même pour les écrans des modules d’analyse, et la 0.0.92 prouve la conservation des réglages d’un autre fournisseur entre versions et rend le logo d’attribution déclaratif. E1 (configuration générique) est clos ; l’installation de paquets fournisseurs reste propre à TMDB et relève d’E3. Aucune n’ajoute de lecteur ni ne termine l’indépendance des familles.
 
 ## Fonctionnalités existantes
 
