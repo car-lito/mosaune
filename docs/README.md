@@ -9,7 +9,7 @@ Ces documents forment le dossier de reprise actuel. Aucune conversation privée 
 | Trouver le bon dossier | [Architecture](architecture/OVERVIEW.md), [carte du serveur](../server/README.md) |
 | Construire et tester | [Développement](development/BUILD.md) |
 | Créer une extension | [Guide](extensions/AUTHORING.md), [SDK](../extension-kit/README.md) |
-| Familles et dépendances | [Regroupement](architecture/GROUPED-EXTENSIONS.md), [manifestes médias](extensions/MEDIA-BUNDLES.md), [archives](extensions/FAMILY-ARCHIVES.md) |
+| Familles et dépendances | [Regroupement](architecture/GROUPED-EXTENSIONS.md), [manifestes médias](extensions/MEDIA-BUNDLES.md), [archives](extensions/FAMILY-ARCHIVES.md), [audit E2](architecture/E2-AUDIT.md) |
 | Fournisseurs | [Contrats](extensions/PROVIDERS.md), [transport](extensions/TRANSPORT.md) |
 | Configurer les services | [TMDB](user/TMDB.md), [Radarr/Sonarr](user/DOWNLOADS.md) |
 | Personnaliser l’apparence | [Thèmes](user/THEMES.md), [tokens](../resources/theme/contract.json) |
