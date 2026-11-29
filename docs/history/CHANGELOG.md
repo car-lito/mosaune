@@ -1,3 +1,10 @@
+## 0.0.89 — écrans Téléchargements sans nom de connecteur (E1)
+
+- `acquisitionconfig.Connectors` devient la liste unique des connecteurs approuvés et de leur type de médias ; routes, suivi, contrôles de paquets et nettoyage la parcourent au lieu de nommer Radarr et Sonarr. Les migrations gardent leurs listes figées.
+- Les réglages de chaque connecteur annoncent leur type de médias (`kind`). L’écran l’utilise pour ses libellés et ses dossiers ; un type inconnu est signalé, jamais deviné.
+- Une seule carte « Téléchargements » remplace les cartes Radarr et Sonarr dans Extensions ; les textes ne citent plus de service.
+- Tests : liste et type des connecteurs, type annoncé par la route de réglages, libellés web et absence de noms de connecteurs dans ces écrans.
+
 ## 0.0.88 — clés transmises intactes, saisie protégée pendant l’actualisation
 
 - Ancienne route de clé : seul le contrôle « valeur vide » ignore les espaces ; la valeur enregistrée n’est plus rognée par l’hôte. La normalisation appartient au schéma déclaré (un champ `token` retire les espaces autour, un autre champ conserve la valeur telle quelle).

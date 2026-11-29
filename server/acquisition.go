@@ -200,9 +200,9 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			return
 		}
 		result := []acquisitionSettingsView{}
-		for _, id := range []string{"radarr", "sonarr"} {
-			if allowed(arrKind(id)) {
-				cfg, err := c.arrConfig(r.Context(), id)
+		for _, connector := range a.Connectors() {
+			if allowed(connector.Kind) {
+				cfg, err := c.arrConfig(r.Context(), connector.ID)
 				if err != nil {
 					problem(w, 500, "Réglages indisponibles.")
 					return
@@ -289,7 +289,7 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			}
 			revision = acquisitionFormRevision(ctx, cfg.ID, form, cfg.revision)
 			cfg.Key = ""
-			sendJSON(w, 200, map[string]any{"config": acquisitionSettingsView{arrConfig: cfg, Form: &form, FormRevision: revision}, "options": opt})
+			sendJSON(w, 200, map[string]any{"config": acquisitionSettingsView{arrConfig: cfg, Kind: arrKind(cfg.ID), Form: &form, FormRevision: revision}, "options": opt})
 		})
 	}
 	mux.HandleFunc("POST /api/v1/acquisition/{id}/pause", func(w http.ResponseWriter, r *http.Request) {
@@ -343,12 +343,9 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				problem(w, 404, "Œuvre inconnue.")
 				return
 			}
-			cfgID := "radarr"
-			if work.Kind == "series" {
-				cfgID = "sonarr"
-			}
+			cfgID, served := a.ConnectorFor(work.Kind)
 			dest, e := c.arrConfig(r.Context(), cfgID)
-			if e != nil || !canLibrary(r.Context(), dest.Library, work.Kind, "request") {
+			if !served || e != nil || !canLibrary(r.Context(), dest.Library, work.Kind, "request") {
 				problem(w, 403, "Votre compte ne peut pas demander un téléchargement dans cette bibliothèque.")
 				return
 			}

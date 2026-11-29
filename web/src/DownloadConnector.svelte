@@ -1,11 +1,12 @@
 <script lang="ts">
- import {acquisition,type DownloadConfig,type DownloadOptions} from './acquisition';
+ import {acquisition,connectorKindLabels,type DownloadConfig,type DownloadOptions} from './acquisition';
  export let initial:DownloadConfig;export let token:string;export let libraries:{id:string;name:string;kind:string;path?:string}[];export let refresh:()=>Promise<void>;
  let config:DownloadConfig={...initial,key:''};let options:DownloadOptions|undefined;let busy=false;let message='';let error='';let verified='';
  let addingFolder=false;let folderPath='';let folderName='';let addedFolders:typeof libraries=[];
  $: name=config.form?.title??config.id;
- $: kind=config.id==='radarr'?'films':'series';
- $: folderLabel=kind==='films'?'films':'séries';
+ $: kind=config.kind;
+ $: labels=connectorKindLabels(kind);
+ $: folderLabel=labels?.plural??'';
  $: folders=[...libraries,...addedFolders.filter(a=>!libraries.some(l=>l.id===a.id))].filter(l=>l.kind===kind);
  $: selectedFolder=folders.find(l=>l.id===config.library);
  $: signature=config.url+'\n'+config.key;
@@ -26,8 +27,9 @@
  }
 </script>
 <section class="download-connector">
- <div class="download-heading"><h3>{name} <small>· {config.id==='radarr'?'Films':'Séries'}</small></h3><span class="download-badge">{config.enabled?'Actif':'À configurer / en pause'}</span></div>
- {#if config.form}
+ <div class="download-heading"><h3>{name}{#if labels} <small>· {labels.title}</small>{/if}</h3><span class="download-badge">{config.enabled?'Actif':'À configurer / en pause'}</span></div>
+ {#if !labels}<p class="playback-error" role="alert">Ce connecteur annonce un type de médias inconnu. Mettez à jour Mosaune ou le composant de demandes.</p>
+ {:else if config.form}
  {#if config.form.instructions.length}<details class="download-guide"><summary>Configurer {name}</summary><ol>{#each config.form.instructions as instruction}<li>{instruction}</li>{/each}</ol></details>{/if}
  <div class="download-fields">
   {#each config.form.fields.filter(f=>f.binding==='url'||f.binding==='key') as field (field.binding)}

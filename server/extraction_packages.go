@@ -70,21 +70,21 @@ func validateExtractionCode(ctx context.Context, p packageformat.Executable) err
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.61") >= 0 {
-				for _, connector := range []string{"radarr", "sonarr"} {
+				for _, connector := range acquisitionConnectorIDs() {
 					if _, err = readAcquisitionTransport(ctx, reader, connector); err != nil {
 						break
 					}
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.62") >= 0 {
-				for _, connector := range []string{"radarr", "sonarr"} {
+				for _, connector := range acquisitionConnectorIDs() {
 					if _, err = readAcquisitionSettings(ctx, reader, connector); err != nil {
 						break
 					}
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.63") >= 0 {
-				for _, connector := range []string{"radarr", "sonarr"} {
+				for _, connector := range acquisitionConnectorIDs() {
 					if _, err = readAcquisitionWire(ctx, reader, connector); err != nil {
 						break
 					}
@@ -98,7 +98,7 @@ func validateExtractionCode(ctx context.Context, p packageformat.Executable) err
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.65") >= 0 {
-				for _, connector := range []string{"radarr", "sonarr"} {
+				for _, connector := range acquisitionConnectorIDs() {
 					for _, id := range []int{0, 1} {
 						if _, err = readAcquisitionObservations(ctx, reader, a.ObservationQuery{Connector: connector, RemoteID: id}); err != nil {
 							break

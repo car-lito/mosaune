@@ -41,8 +41,9 @@
  {id:'builtin.films',name:'Films',family:'Médias',description:'Bibliothèques, fiches et lecture des films.',settings:'libraries'},
  {id:'builtin.series',name:'Séries',family:'Médias',description:'Saisons, épisodes et reprise de lecture.',settings:'libraries'},
  {id:'builtin.music',name:'Musique',family:'Médias',description:'Albums, playlists et file d’écoute.',settings:'libraries'},
- {id:'builtin.radarr',name:'Radarr',family:'Connecteurs',description:'Demandes et suivi de vos films.',settings:'downloads'},
- {id:'builtin.sonarr',name:'Sonarr',family:'Connecteurs',description:'Demandes et suivi de vos séries.',settings:'downloads'}];
+ // One card for the shared acquisition capability: its connectors are listed
+ // by the server in Téléchargements, not named here.
+ {id:'builtin.downloads',name:'Téléchargements',family:'Connecteurs',description:'Demandes et suivi via vos services de téléchargement.',settings:'downloads'}];
  async function load(){error='';try{
  const [list,a]=await Promise.all([accountRequest(token,'extensions'),accountRequest(token,'extensions/appearance')]);packages=list.packages;appearance=a;
  if(user.admin){const result=await Promise.all([accountRequest(token,'accounts'),accountRequest(token,'metadata/provider-management'),accountRequest(token,'media-bundles'),accountRequest(token,'recognition-packages')]);users=result[0];providers=result[1];bundles=result[2].bundles;suppliedComponentIds=result[3].packages.filter((p:{factory:boolean})=>p.factory).map((p:{id:string})=>p.id);}

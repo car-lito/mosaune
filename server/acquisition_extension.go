@@ -63,7 +63,7 @@ func (client arrClient) submissionWorkflow(ctx context.Context, obj arrObject, s
 		return plan, errors.New("Le composant de demandes a changé. Vérifiez de nouveau la demande.")
 	}
 	query := a.Query{Connector: client.config.ID, RemoteID: number(obj["id"]), HasFile: truth(obj["hasFile"]), Season: season, SeriesType: word(obj["seriesType"])}
-	if query.Connector == "sonarr" {
+	if arrKind(query.Connector) == "series" {
 		query.Seasons = selectedSeasons(obj, -1)
 	}
 	if err := query.Validate(); err != nil {

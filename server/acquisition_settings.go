@@ -12,6 +12,9 @@ import (
 // Form data is transient API output. It is not persisted alongside credentials.
 type acquisitionSettingsView struct {
 	arrConfig
+	// Kind is the media kind the connector serves, so the form never infers it
+	// from a connector name.
+	Kind         string      `json:"kind"`
 	Form         *a.Settings `json:"form,omitempty"`
 	FormRevision string      `json:"formRevision,omitempty"`
 	FormError    string      `json:"formError,omitempty"`
@@ -51,11 +54,11 @@ func (c *catalog) acquisitionSettings(ctx context.Context, cfg arrConfig) acquis
 	current, err := c.arrConfig(ctx, cfg.ID)
 	if err != nil {
 		cfg.Key = ""
-		return acquisitionSettingsView{arrConfig: cfg, FormError: "Réglages indisponibles."}
+		return acquisitionSettingsView{arrConfig: cfg, Kind: arrKind(cfg.ID), FormError: "Réglages indisponibles."}
 	}
 	cfg = current
 	cfg.Key = ""
-	view := acquisitionSettingsView{arrConfig: cfg}
+	view := acquisitionSettingsView{arrConfig: cfg, Kind: arrKind(cfg.ID)}
 	client := arrClient{cfg}
 	ctx, done, err := client.openSession(ctx)
 	defer done()

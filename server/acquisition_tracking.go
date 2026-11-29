@@ -27,10 +27,7 @@ func (client arrClient) trackingReader(ctx context.Context) (*cataloguer, error)
 		r.engine.Close()
 		return nil, err
 	}
-	kind := "films"
-	if client.config.ID == "sonarr" {
-		kind = "series"
-	}
+	kind := arrKind(client.config.ID)
 	if _, err = readAcquisitionAvailability(ctx, r, a.AvailabilityQuery{Scope: a.PreviewQuery{Kind: kind, Season: -1}}); err != nil {
 		r.engine.Close()
 		return nil, err

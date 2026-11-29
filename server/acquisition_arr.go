@@ -45,14 +45,15 @@ type arrConfig struct {
 	Library      string `json:"library"`
 }
 
-func arrKind(id string) string {
-	if id == "radarr" {
-		return "films"
+func arrKind(id string) string { return cfg.ConnectorKind(id) }
+
+// acquisitionConnectorIDs lists the approved connectors for package checks.
+func acquisitionConnectorIDs() []string {
+	ids := []string{}
+	for _, c := range cfg.Connectors() {
+		ids = append(ids, c.ID)
 	}
-	if id == "sonarr" {
-		return "series"
-	}
-	return ""
+	return ids
 }
 func cleanArrURL(raw string) (string, error) { return cfg.NormalizeAddress(raw) }
 

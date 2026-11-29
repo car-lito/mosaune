@@ -2,6 +2,26 @@ package acquisitionconfig
 
 import "testing"
 
+func TestConnectorsDeclareTheirMediaKind(t *testing.T) {
+	list := Connectors()
+	if len(list) != 2 || ConnectorKind("radarr") != "films" || ConnectorKind("sonarr") != "series" || ConnectorKind("other") != "" {
+		t.Fatal(list)
+	}
+	for _, c := range list {
+		if id, ok := ConnectorFor(c.Kind); !ok || id != c.ID {
+			t.Fatal(c, id)
+		}
+	}
+	if _, ok := ConnectorFor("music"); ok {
+		t.Fatal("music has no acquisition connector")
+	}
+	// The returned list is a copy: changing it does not approve a connector.
+	list[0].ID = "other"
+	if ConnectorKind("other") != "" || Connectors()[0].ID != "radarr" {
+		t.Fatal("approved list changed by a caller")
+	}
+}
+
 func TestReservedOwnerFollowsConnectorList(t *testing.T) {
 	for _, owner := range []string{"mosaune.acquisition.radarr", "mosaune.acquisition.sonarr"} {
 		if !ReservedOwner(owner) {

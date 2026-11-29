@@ -26,8 +26,42 @@ type Configuration struct {
 }
 type ConfigurationStore struct{ DB configuration.Connection }
 
+// Connector is one destination of the shared acquisition capability and the
+// media kind it serves. This list is the single host-side source for
+// connector names: routes, forms and package checks iterate it instead of
+// naming connectors. Migrations keep their own frozen lists.
+type Connector struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+}
+
+var connectors = []Connector{{ID: "radarr", Kind: "films"}, {ID: "sonarr", Kind: "series"}}
+
+// Connectors returns a copy, so callers cannot change the approved list.
+func Connectors() []Connector { return append([]Connector(nil), connectors...) }
+
+// ConnectorKind is "" for an unknown connector.
+func ConnectorKind(id string) string {
+	for _, c := range connectors {
+		if c.ID == id {
+			return c.Kind
+		}
+	}
+	return ""
+}
+
+// ConnectorFor returns the connector serving a media kind.
+func ConnectorFor(kind string) (string, bool) {
+	for _, c := range connectors {
+		if c.Kind == kind {
+			return c.ID, true
+		}
+	}
+	return "", false
+}
+
 func ConfigurationOwner(id string) (string, error) {
-	if id != "radarr" && id != "sonarr" {
+	if ConnectorKind(id) == "" {
 		return "", errors.New("Connecteur inconnu.")
 	}
 	return "mosaune.acquisition." + id, nil
@@ -105,7 +139,8 @@ func (s ConfigurationStore) Load(ctx context.Context, id string) (Configuration,
 // Reconcile runs in the installer's transaction. Disabled implementations still
 // retain these shared settings. A retirement keeps no address, key or library.
 func (s ConfigurationStore) Reconcile(ctx context.Context, retained bool) error {
-	for _, id := range []string{"radarr", "sonarr"} {
+	for _, connector := range connectors {
+		id := connector.ID
 		if retained {
 			if err := s.Register(ctx, id); err != nil {
 				return err

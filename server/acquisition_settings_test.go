@@ -106,6 +106,13 @@ func TestAcquisitionSettingsAPI(t *testing.T) {
 	if view.Form == nil || view.FormRevision == "" {
 		t.Fatal("form missing")
 	}
+	// Each connector announces the media kind it serves; the form does not
+	// infer it from the connector name.
+	for _, v := range views {
+		if v.Kind == "" || v.Kind != arrKind(v.ID) {
+			t.Fatal("connector kind missing", v.ID, v.Kind)
+		}
+	}
 	for _, revision := range []string{"", "stale"} {
 		input := struct {
 			arrConfig
