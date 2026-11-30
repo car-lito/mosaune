@@ -24,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.98"
+const version = "0.0.99"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -69,6 +69,35 @@ func playlistKinds(allowed func(string) bool) []string {
 // access to at least one kind a family declares for them.
 func canPlaylists(ctx context.Context) bool {
 	return len(playlistKinds(func(k string) bool { return canKind(ctx, k) })) > 0
+}
+
+// familyOrder is the display order of families (then of their declared
+// kinds) in shared lists such as profiles. Families missing here follow,
+// sorted by ID.
+var familyOrder = []string{"video", "music"}
+
+// familyKinds returns every kind declared by a family, in family order.
+func familyKinds() []string {
+	ids := []string{}
+	listed := map[string]bool{}
+	for _, id := range familyOrder {
+		if _, ok := availableModules[id]; ok {
+			ids = append(ids, id)
+			listed[id] = true
+		}
+	}
+	rest := []string{}
+	for id := range availableModules {
+		if !listed[id] {
+			rest = append(rest, id)
+		}
+	}
+	sort.Strings(rest)
+	kinds := []string{}
+	for _, id := range append(ids, rest...) {
+		kinds = append(kinds, availableModules[id].Kinds...)
+	}
+	return kinds
 }
 
 // queuedKinds returns, sorted, the kinds a family declares for the metadata

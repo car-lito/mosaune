@@ -193,8 +193,11 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			problem(w, 502, err.Error())
 			return
 		}
+		// Works are grouped by the kinds families declare, in family order;
+		// items of an undeclared kind are dropped (rememberPage also checks
+		// the enabled modules and the account's kinds).
 		profile.Works = []discoveryWork{}
-		for _, kind := range []string{"films", "series", "music"} {
+		for _, kind := range familyKinds() {
 			mds := []Metadata{}
 			for _, item := range profile.Items {
 				if item.Kind == kind {
@@ -206,7 +209,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			}
 			works, e := c.rememberPage(ctx, p.Info().ID, kind, DiscoveryPage{Items: mds}, allowed)
 			if e != nil {
-				problem(w, 500, "Filmographie ou discographie indisponible.")
+				problem(w, 500, "Œuvres de cette personne indisponibles.")
 				return
 			}
 			profile.Works = append(profile.Works, works...)

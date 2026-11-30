@@ -7,7 +7,7 @@ Audit initial d’E2, établi le 29 novembre 2026 à partir du code du serveur. 
 | Service | Emplacement | Ce qui reste dans le noyau | Classement |
 |---|---|---|---|
 | Association d’album musical | `server/album_association.go` (`POST /api/v1/music/associate`) | Jusqu’à la 0.0.92, la règle « même album et même artiste d’album » du noyau décidait quels fichiers suivent une édition. Depuis la 0.0.93, le groupe vient du composant `catalogue-music` choisi ; le noyau garde transaction, droits et révisions. | Traité (lot 1, 0.0.93) |
-| Profils (filmographie, discographie) | `server/experience.go` (`GET /api/v1/people/…`) | Appel du fournisseur via `ProfileProvider` (contrat existant) ; répartition des résultats par une liste figée `films`, `series`, `music`. | Contrat déjà extrait ; seule la liste figée est à remplacer par les familles actives |
+| Profils (filmographie, discographie) | `server/experience.go` (`GET /api/v1/people/…`) | Appel du fournisseur via `ProfileProvider` (contrat existant) ; répartition des résultats par une liste figée `films`, `series`, `music`. | Contrat déjà extrait ; liste figée remplacée par les types déclarés par les familles en 0.0.99 (lot 5) |
 | Sélections (rangées) | `server/experience.go` (`POST /api/v1/shelves`) | Surface déclarée par le fournisseur (`DiscoverySurface`), contrôle de la sélection et du contributeur. | Déjà extrait ; noyau = validation et permissions |
 | Playlists | `server/music.go`, pochettes dans `experience.go` | Stockage, propriétaire, révision, limite de 100 et pochette sont communs. Mais le noyau impose encore que chaque élément soit un fichier d’une bibliothèque musicale (`l.kind='music'`) et lie les routes au module Musique. | Mixte : stockage, permissions et révisions à garder dans le noyau ; la règle « fichiers musicaux uniquement » appartient à l’extension Musique. Traité en 0.0.98 (lot 4) |
 | Progression et état « vu » | `server/experience.go` (`PATCH /api/v1/media/{id}/state`) | Révision du fichier, propriétaire. | Primitive commune |
@@ -58,3 +58,21 @@ Une clé de groupe vide signifie « fichier individuel » : seul le fichier choi
 - **Preuve :** une déclaration de remplacement (films acceptés, musique refusée) change ce qui peut être enregistré ; sans déclaration, les routes disparaissent ; un accès retiré par l’API administrateur pendant un enregistrement le refuse sans écriture.
 
 **Limites :** les adresses restent `/api/v1/music/playlists` pour ne pas casser l’interface ; leur renommage relève des contributions UI (E5). La déclaration appartient à la liste des familles définie par l’hôte (E4/E5).
+
+## Lot 5 — profils (0.0.99)
+
+- Les œuvres d’un profil (filmographie, discographie…) sont regroupées selon les types déclarés par les familles, dans l’ordre des familles (`familyKinds`, `familyOrder`), au lieu de la liste `films`, `series`, `music` écrite dans la route. Un type qu’aucune famille ne déclare est ignoré ; les modules actifs et les droits du compte restent vérifiés (`rememberPage`). Comportement inchangé avec les familles actuelles.
+- **Preuve :** un autre ordre des familles change l’ordre des œuvres ; une famille qui ne déclare plus les films fait disparaître les films du profil ; un type inconnu fourni par le fournisseur n’apparaît pas.
+
+## Règles et listes encore figées après les lots 1–5
+
+Relevé du 30 novembre 2026 (recherche des noms de types dans `server/`, hors tests). Elles ne sont pas toutes du ressort d’E2 :
+
+| Où | Quoi | Relève de |
+|---|---|---|
+| `server/family_rules.go` | Règles Séries : épisode → série, titre de recherche, multi-épisodes ; `videoKind` (demandes, affiches) | E2, à extraire vers la famille Séries / Films et séries |
+| `album_association.go`, `experience.go` (association), `provider_album_matches.go`, `visual_metadata.go` et `permissions.go` (résolution d’artistes) | Services propres à la Musique, appelés par ses écrans | Famille Musique : routes à fournir par la famille (E4/E5) |
+| `catalogue_packages.go`, `recognition_packages.go`, `extension_slots.go`, `extraction_packages.go`, `music_results.go` | Emplacements de composants par type | E3/E4 (emplacements définis par l’hôte) |
+| `accounts.go` (premier administrateur), `media_bootstrap.go`, `family_repository_export.go` | Liste des types au démarrage et à l’export | E4 (familles installées) |
+| `ui_pages.go`, `ui_screens.go`, `theme.go` | Pages, vues et sections | E5 (contributions UI) |
+| `main.go` (`availableModules`, `familyOrder`) | Liste des familles et de leurs déclarations | E4/E5 : à fournir par les familles installées |

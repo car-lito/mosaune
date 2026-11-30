@@ -1,3 +1,11 @@
+## 0.0.99 — profils : œuvres regroupées selon les familles (E2, lot 5)
+
+- Les œuvres d’un profil sont regroupées selon les types déclarés par les familles, dans l’ordre des familles, au lieu de la liste « films, séries, musique » écrite dans la route. Un type qu’aucune famille ne déclare est ignoré. Comportement inchangé avec les familles actuelles.
+- Message d’erreur neutre (« Œuvres de cette personne indisponibles »).
+- Audit E2 : relevé des règles et listes encore figées et du jalon dont chacune relève.
+- Tests : ordre des familles, famille ne déclarant plus les films, type inconnu ignoré ; absence de la liste dans `experience.go`.
+- Non essayé dans le navigateur.
+
 ## 0.0.98 — playlists : types acceptés déclarés par les familles (E2, lot 4)
 
 - Les fichiers acceptés par les playlists viennent de la déclaration des familles (`module.Playlists` ; Musique déclare la musique), au lieu de la règle « bibliothèque musicale » écrite dans le serveur. Routes, pochette et contrôle d’accès suivent la même déclaration. Comportement inchangé avec les familles actuelles.
