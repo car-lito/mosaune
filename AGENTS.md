@@ -32,6 +32,8 @@ Pour tout changement de formulaire, de secret ou de contrat HTTP, lire les [règ
 - Un rechargement automatique vérifie les modifications de l’utilisateur avant la requête **et à son retour**. Les changements de propriétaire, de paquet et les réponses périmées font partie du cycle de vie du formulaire.
 - Un test de fonction auxiliaire ou de texte source ne prouve pas le parcours complet. Rapporter séparément tests ciblés, essais UI et CI du commit concerné ; ne pas déduire une validation absente d’un résultat vert.
 
+Pour une écriture fondée sur un calcul ou un appel d’extension, appliquer aussi les [règles de concurrence](docs/development/CONTRIBUTING.md#calculs-et-écritures-concurrents) : relire les autorisations actuelles et vérifier toutes les données ayant déterminé le résultat, puis protéger ces contrôles jusqu’à la validation de l’écriture. Les droits copiés dans le contexte de requête et la seule révision du fichier ne suffisent pas ; les métadonnées peuvent changer indépendamment.
+
 Privilégier commandes et tests adaptés ; éviter les vérifications répétitives par navigateur. Le propriétaire peut participer aux essais visuels. Expliquer les résultats en français accessible et brièvement. Les critères de sortie font foi, pas un pourcentage calculé artificiellement.
 
 Vérifier l’état Git avant d’éditer et préserver les changements existants. Ne pas utiliser le catalogue ou les médias personnels comme fixtures. Ne pas lancer d’agents parallèles sauf demande explicite.
