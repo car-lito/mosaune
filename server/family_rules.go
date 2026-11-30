@@ -5,9 +5,6 @@ package main
 // its family (or to provide through an extension contract). Keeping them here,
 // named and in one place, is not an extraction: it only makes them explicit.
 
-// videoKind: used by acquisition and posters.
-func videoKind(kind string) bool { return kind == "films" || kind == "series" }
-
 // seriesQueueTitle (Séries family): the metadata queue searches an episode by
 // its series title, and leaves a multi-episode file (EpisodeEnd > Episode)
 // for review instead of matching it automatically. The same multi-episode

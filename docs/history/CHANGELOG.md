@@ -1,3 +1,12 @@
+## 0.0.100 — plus de liste « films et séries » dans le serveur (E2, lot 6)
+
+- Demandes de téléchargement : le serveur vérifie qu’un connecteur sert le type demandé au lieu de nommer films et séries. La règle « un film n’a pas de saison » reste appliquée par le composant de demandes, qui la portait déjà ; le doublon du serveur est retiré.
+- Choix d’affiche : les types concernés sont déclarés par les familles (`module.Posters`). Comportement inchangé avec les familles actuelles.
+- `videoKind` est supprimé du serveur.
+- Audit E2 : distinction entre règles métier Musique (déjà hors du noyau) et raccordement de leurs routes (E4/E5) ; proposition pour extraire les trois règles des séries, en attente de décision.
+- Tests : déclarations d’affiches de remplacement, demande de film avec saison refusée par le composant, absence de noms de types vidéo dans les fichiers concernés.
+- Non essayé dans le navigateur.
+
 ## 0.0.99 — profils : œuvres regroupées selon les familles (E2, lot 5)
 
 - Les œuvres d’un profil sont regroupées selon les types déclarés par les familles, dans l’ordre des familles, au lieu de la liste « films, séries, musique » écrite dans la route. Un type qu’aucune famille ne déclare est ignoré. Comportement inchangé avec les familles actuelles.

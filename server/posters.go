@@ -76,8 +76,9 @@ func (c *catalog) posterTarget(ctx context.Context, scope, id string) (posterTar
 	} else {
 		return t, errors.New("Cible invalide.")
 	}
-	// First delivery exposes movie/series artwork; the storage/provider contract is reusable.
-	if !videoKind(t.kind) {
+	// Storage and provider contract are shared; the kinds offering a poster
+	// choice are declared by their family (module.Posters).
+	if !posterKind(t.kind) {
 		return t, errors.New("Type de média non pris en charge.")
 	}
 	return t, nil

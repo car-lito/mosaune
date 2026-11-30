@@ -24,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.99"
+const version = "0.0.100"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -40,13 +40,29 @@ type module struct {
 	// Playlists lists the kinds whose files the family's playlists accept.
 	// Storage, owner, revision, limits and covers are shared core primitives.
 	Playlists []string `json:"-"`
+	// Posters lists the family's kinds offering a poster choice (stored
+	// artwork and provider images are shared primitives). Music shows album
+	// covers through its own components, so it declares none.
+	Posters []string `json:"-"`
+}
+
+// posterKind reports whether a family declares poster choice for kind.
+func posterKind(kind string) bool {
+	for _, m := range availableModules {
+		for _, k := range m.Posters {
+			if k == kind {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // availableModules is the single host list of media families and the kinds
 // they own. Shared services ask it (contentKind, kindModule, queuedKinds)
 // instead of repeating kind names.
 var availableModules = map[string]module{
-	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé", Queued: []string{"films", "series"}},
+	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé", Queued: []string{"films", "series"}, Posters: []string{"films", "series"}},
 	"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}, Completed: "écouté", Playlists: []string{"music"}},
 }
 

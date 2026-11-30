@@ -136,7 +136,11 @@ func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestP
 	var obj arrObject
 	var external int
 	w, err := c.work(ctx, in.WorkID)
-	if err != nil || !videoKind(w.Kind) || in.Season < -1 || in.Season > 1000 || (w.Kind == "films" && in.Season != -1) {
+	// The host checks that a connector serves this kind and bounds the input;
+	// which kinds take a season is the acquisition component's rule
+	// (PreviewQuery.Validate, enforced by the component's "plan" operation).
+	_, served := a.ConnectorFor(w.Kind)
+	if err != nil || !served || in.Season < -1 || in.Season > 1000 {
 		return p, cfg, obj, w, 0, errors.New("Œuvre ou saison invalide.")
 	}
 	query := policy.PreviewQuery{Kind: w.Kind, Season: in.Season}
@@ -189,11 +193,13 @@ func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestP
 }
 func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 	guard := func(w http.ResponseWriter, r *http.Request) bool {
-		if !allowed("films") && !allowed("series") {
-			http.NotFound(w, r)
-			return false
+		for _, connector := range a.Connectors() {
+			if allowed(connector.Kind) {
+				return true
+			}
 		}
-		return true
+		http.NotFound(w, r)
+		return false
 	}
 	mux.HandleFunc("GET /api/v1/acquisition/settings", func(w http.ResponseWriter, r *http.Request) {
 		if !guard(w, r) {

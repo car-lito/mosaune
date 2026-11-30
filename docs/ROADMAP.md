@@ -1,6 +1,6 @@
 # Roadmap active
 
-Mise à jour : 29 novembre 2026, base 0.0.99. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
+Mise à jour : 29 novembre 2026, base 0.0.100. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
 
 Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coche qu’avec code, documentation et preuve adaptée ; un changement de dossiers ou un pourcentage ne suffit pas.
 
@@ -20,7 +20,8 @@ Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coc
   - [x] 0.0.97 : file de métadonnées pilotée par les types déclarés par les familles (`module.Queued`), sans type écrit dans ses requêtes ni ses routes ; fournisseur désactivé pendant une recherche = fichier laissé en attente.
   - [x] 0.0.98 : types acceptés par les playlists déclarés par les familles (`module.Playlists`) ; droits actuels relus à l’enregistrement.
   - [x] 0.0.99 : œuvres des profils regroupées selon les types déclarés par les familles ; relevé des listes encore figées dans l’audit.
-  - [ ] Reste d’E2 : règles de la famille Séries encore dans le noyau (`server/family_rules.go` : épisodes, titre de recherche, multi-épisodes, `videoKind`) ; services propres à la Musique (association, correspondances, images, résolution d’artistes) à rattacher à leur famille. Voir le relevé de l’audit.
+  - [x] 0.0.100 : `videoKind` supprimé (demandes : connecteurs déclarés, règle des saisons laissée au composant ; affiches : `module.Posters`).
+  - [ ] Reste d’E2 : trois règles de la famille Séries (`server/family_rules.go` : épisodes, titre de recherche, multi-épisodes). Proposition dans l’audit (lot 6) : les faire fournir par le module de reconnaissance ; décision du propriétaire attendue. Les services Musique n’ont plus de règle métier dans le noyau ; leur raccordement à la famille (routes `/music/…`) relève d’E4/E5. Voir le relevé de l’audit.
 - [ ] **E3 — Distribution indépendante.** Achever les adaptateurs fournisseurs et connecteurs comme capacités distribuables, ou formaliser précisément les primitives hôtes nécessaires. Étendre confiance des éditeurs, autorisations, quotas/budgets globaux, stockage privé et migrations sans permettre le chargement natif arbitraire. Fini avec un paquet externe crédible utilisant son format/sa source sans modification du noyau.
   - [ ] Critère obligatoire (reporté d’E1) : installer un second fournisseur par paquet, enregistrer ses réglages, le mettre à jour puis restaurer sa version précédente, sans perte de clé ni modification des réglages d’un autre fournisseur. L’installateur actuel (`provider_packages`, ligne unique `tmdb`) doit devenir générique pour cela.
 - [ ] **E4 — Familles complètes.** Contraintes de versions inter-familles, changements de composition, dépendances partagées, éléments remplaçables/cumulables, installation partielle et récupération après échec. Retrait = nettoyage privé sûr, pas suppression des données partagées d’une autre famille.

@@ -64,14 +64,36 @@ Une clé de groupe vide signifie « fichier individuel » : seul le fichier choi
 - Les œuvres d’un profil (filmographie, discographie…) sont regroupées selon les types déclarés par les familles, dans l’ordre des familles (`familyKinds`, `familyOrder`), au lieu de la liste `films`, `series`, `music` écrite dans la route. Un type qu’aucune famille ne déclare est ignoré ; les modules actifs et les droits du compte restent vérifiés (`rememberPage`). Comportement inchangé avec les familles actuelles.
 - **Preuve :** un autre ordre des familles change l’ordre des œuvres ; une famille qui ne déclare plus les films fait disparaître les films du profil ; un type inconnu fourni par le fournisseur n’apparaît pas.
 
+## Lot 6 — règles vidéo et séries (0.0.100 pour `videoKind` ; proposition pour le reste)
+
+**Livré en 0.0.100 :** `videoKind` est supprimé du serveur.
+- Demandes de téléchargement : le serveur vérifie seulement qu’un connecteur sert ce type (`acquisitionconfig.ConnectorFor`) et borne la saison. La règle « un film n’a pas de saison » appartenait déjà au composant de demandes (`PreviewQuery.Validate`, appliquée par son opération `plan`) ; le doublon du serveur est retiré. Une demande de film avec saison reste refusée, par le composant.
+- Choix d’affiche : les types concernés sont déclarés par les familles (`module.Posters` ; Films et séries déclare films et séries).
+
+**Reste : trois règles de la famille Séries** (`server/family_rules.go` et `applyProvider`) :
+1. une fiche d’épisode désigne la série entière (titre de la série, texte propre à l’épisode non repris) ;
+2. la file cherche un épisode par le titre de sa série ;
+3. un fichier contenant plusieurs épisodes est laissé en vérification.
+
+**Proposition (décision du propriétaire nécessaire) :** les faire fournir par le module de reconnaissance, qui lit déjà le nom de fichier et renvoie `Series`, `Season`, `Episode` et `EpisodeEnd`. Le contrat `media.recognition.v1` recevrait deux champs facultatifs :
+- `work` : titre de l’œuvre entière à identifier (vide = le fichier est lui-même l’œuvre) ;
+- `review` : le fichier ne doit pas être identifié automatiquement (par exemple plusieurs épisodes).
+
+Le serveur garderait deux primitives neutres : chercher `work` s’il est rempli, et ne jamais reprendre le texte d’une partie dans la fiche de son œuvre. Les modules de reconnaissance fournis (films, séries) seraient mis à jour et signés de nouveau.
+
+**Points à trancher :**
+- **Compatibilité :** les fiches déjà enregistrées n’ont pas `work`. Il faut relancer la reconnaissance des noms (sans réseau) à la première analyse, ou une migration ponctuelle. Sans cela, un épisode existant serait cherché par son propre titre : il faudrait le laisser en attente plutôt qu’appliquer en secret l’ancienne règle.
+- **Un module tiers ancien** qui ne remplit pas `work` : ses fichiers seraient traités comme des œuvres entières. C’est un choix explicite du module, pas un repli caché, mais un module de séries ancien donnerait de mauvais résultats.
+- **Alternative :** reporter ces trois règles à E4, quand une famille installée pourra fournir ses propres composants, et clore E2 en les laissant documentées.
+
 ## Règles et listes encore figées après les lots 1–5
 
 Relevé du 30 novembre 2026 (recherche des noms de types dans `server/`, hors tests). Elles ne sont pas toutes du ressort d’E2 :
 
 | Où | Quoi | Relève de |
 |---|---|---|
-| `server/family_rules.go` | Règles Séries : épisode → série, titre de recherche, multi-épisodes ; `videoKind` (demandes, affiches) | E2, à extraire vers la famille Séries / Films et séries |
-| `album_association.go`, `experience.go` (association), `provider_album_matches.go`, `visual_metadata.go` et `permissions.go` (résolution d’artistes) | Services propres à la Musique, appelés par ses écrans | Famille Musique : routes à fournir par la famille (E4/E5) |
+| `server/family_rules.go` | Règles Séries : épisode → série, titre de recherche, multi-épisodes (`videoKind` supprimé en 0.0.100) | E2 : proposition du lot 6, décision attendue |
+| `album_association.go`, `experience.go` (association), `provider_album_matches.go`, `visual_metadata.go` et `permissions.go` (résolution d’artistes) | Services propres à la Musique. Leurs **règles métier** sont déjà hors du noyau : le regroupement d’album vient du composant de catalogue (lot 1), les correspondances d’albums et la résolution d’artistes viennent des contrats fournisseurs (`AlbumMatches`, `ResolveArtists`). Ce qui reste est le **raccordement** : routes `/music/…` et contrôles « type musique » qui lient ces services à la famille Musique. | Pas d’E2 : raccordement des routes à la famille (E4/E5) |
 | `catalogue_packages.go`, `recognition_packages.go`, `extension_slots.go`, `extraction_packages.go`, `music_results.go` | Emplacements de composants par type | E3/E4 (emplacements définis par l’hôte) |
 | `accounts.go` (premier administrateur), `media_bootstrap.go`, `family_repository_export.go` | Liste des types au démarrage et à l’export | E4 (familles installées) |
 | `ui_pages.go`, `ui_screens.go`, `theme.go` | Pages, vues et sections | E5 (contributions UI) |
