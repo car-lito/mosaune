@@ -1,6 +1,6 @@
 # Roadmap active
 
-Mise à jour : 29 novembre 2026, base 0.0.96. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
+Mise à jour : 29 novembre 2026, base 0.0.97. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
 
 Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coche qu’avec code, documentation et preuve adaptée ; un changement de dossiers ou un pourcentage ne suffit pas.
 
@@ -17,7 +17,8 @@ Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coc
   - [x] 0.0.93 : association d’album musical rattachée au composant de catalogue musical choisi, refusée sans lui ; clé vide = fichier seul ; changement de composant, droits et révisions vérifiés avant écriture (`album_association_test.go`).
   - [x] 0.0.94 : droits relus dans la base au moment d’écrire ; données ayant servi au regroupement (métadonnées, fichiers visibles) revérifiées, toute différence annule l’association.
   - [x] 0.0.95–96 : rattachement des œuvres dans la découverte rendu identique pour tous les types (association manuelle prioritaire, sinon identification) ; actualisation des fiches selon le format déclaré par le fournisseur ; formulation propre à chaque famille.
-  - [ ] Lots suivants de l’audit : règle des épisodes de la famille Séries (`server/family_rules.go`), règles médias de la file de métadonnées, règle musicale des playlists, liste figée des profils.
+  - [x] 0.0.97 : file de métadonnées pilotée par les types déclarés par les familles (`module.Queued`), sans type écrit dans ses requêtes ni ses routes ; fournisseur désactivé pendant une recherche = fichier laissé en attente.
+  - [ ] Lots suivants de l’audit : règles de la famille Séries encore dans le noyau (`server/family_rules.go` : épisodes, titre de recherche, multi-épisodes), règle musicale des playlists, liste figée des profils.
 - [ ] **E3 — Distribution indépendante.** Achever les adaptateurs fournisseurs et connecteurs comme capacités distribuables, ou formaliser précisément les primitives hôtes nécessaires. Étendre confiance des éditeurs, autorisations, quotas/budgets globaux, stockage privé et migrations sans permettre le chargement natif arbitraire. Fini avec un paquet externe crédible utilisant son format/sa source sans modification du noyau.
   - [ ] Critère obligatoire (reporté d’E1) : installer un second fournisseur par paquet, enregistrer ses réglages, le mettre à jour puis restaurer sa version précédente, sans perte de clé ni modification des réglages d’un autre fournisseur. L’installateur actuel (`provider_packages`, ligne unique `tmdb`) doit devenir générique pour cela.
 - [ ] **E4 — Familles complètes.** Contraintes de versions inter-familles, changements de composition, dépendances partagées, éléments remplaçables/cumulables, installation partielle et récupération après échec. Retrait = nettoyage privé sûr, pas suppression des données partagées d’une autre famille.

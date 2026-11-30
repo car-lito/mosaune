@@ -1,3 +1,11 @@
+## 0.0.97 — file de métadonnées pilotée par les familles (E2, lot 3)
+
+- La file d’identification automatique traite les types que les familles déclarent (`module.Queued` : films et séries pour Films et séries, aucun pour Musique), au lieu d’une liste écrite dans ses requêtes, ses routes et la relance des erreurs. Comportement inchangé avec les familles actuelles.
+- Messages neutres : « fournisseur compatible », « fiches en attente » (au lieu de « vidéo »).
+- Règles de la famille Séries encore dans le noyau, isolées et nommées dans `server/family_rules.go` (à extraire) : recherche d’un épisode par le titre de sa série, fichier multi-épisodes laissé en vérification.
+- Tests : déclaration de remplacement (musique traitée, films non), aucun type déclaré (rien traité, routes absentes), fournisseur désactivé pendant une recherche (fichier laissé en attente, sans échec ni écriture) ; absence de noms de types dans `metadata_queue.go`.
+- Non essayé dans le navigateur.
+
 ## 0.0.96 — découverte : l’association manuelle prime sur l’identification
 
 - Un fichier associé explicitement à une œuvre (par exemple un morceau rattaché manuellement à un autre album) n’est plus disponible que sur cette œuvre. Avant, il apparaissait aussi sur l’œuvre désignée par son identification ; ce défaut existait déjà avant la 0.0.95. L’identification ne sert que s’il n’y a pas d’association.

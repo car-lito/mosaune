@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -23,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.96"
+const version = "0.0.97"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -32,14 +33,33 @@ type module struct {
 	// Completed is the family's wording for a finished item ("regardé",
 	// "écouté"), so shared screens never assume a media kind.
 	Completed string `json:"-"`
+	// Queued lists the family's kinds whose files the shared metadata queue
+	// identifies automatically with a provider. Music is identified by its
+	// tags and album associations, so it declares none.
+	Queued []string `json:"-"`
 }
 
 // availableModules is the single host list of media families and the kinds
-// they own. Shared services ask it (contentKind, kindModule) instead of
-// repeating kind names.
+// they own. Shared services ask it (contentKind, kindModule, queuedKinds)
+// instead of repeating kind names.
 var availableModules = map[string]module{
-	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé"},
+	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé", Queued: []string{"films", "series"}},
 	"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}, Completed: "écouté"},
+}
+
+// queuedKinds returns, sorted, the kinds a family declares for the metadata
+// queue and that the enabled modules allow.
+func queuedKinds(allowed func(string) bool) []string {
+	kinds := []string{}
+	for _, m := range availableModules {
+		for _, k := range m.Queued {
+			if allowed(k) {
+				kinds = append(kinds, k)
+			}
+		}
+	}
+	sort.Strings(kinds)
+	return kinds
 }
 
 // kindModule returns the family owning a media kind.

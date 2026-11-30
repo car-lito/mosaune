@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -74,19 +75,35 @@ func (c *catalog) queueProviders(ctx context.Context, allowed func(string) bool)
 			continue
 		}
 		for _, kind := range info.Kinds {
-			if videoKind(kind) && allowed(kind) && providers[kind] == nil {
+			if queuedKind(kind, allowed) && providers[kind] == nil {
 				providers[kind] = p
 			}
 		}
 	}
 	return providers
 }
+
+// The queue serves the kinds families declare (module.Queued); it names none.
+func queuedKind(kind string, allowed func(string) bool) bool {
+	for _, k := range queuedKinds(allowed) {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// kindList encodes kinds for `l.kind IN (SELECT value FROM json_each(?))`.
+func kindList(kinds []string) string {
+	data, _ := json.Marshal(kinds)
+	return string(data)
+}
 func (c *catalog) metadataStatus(ctx context.Context, allowed func(string) bool) (metadataQueueStatus, error) {
 	s := metadataQueueStatus{State: "idle", Libraries: []metadataCounts{}, Errors: []metadataQueueError{}}
 	if err := c.db.QueryRowContext(ctx, `SELECT paused,retry_at,message,updated FROM metadata_queue_state WHERE id=1`).Scan(&s.Paused, &s.RetryAt, &s.Message, &s.Updated); err != nil {
 		return s, err
 	}
-	rows, err := c.db.QueryContext(ctx, `SELECT l.id,l.name,l.kind,COUNT(*),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')<>'' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND json_extract(d.data,'$.matchState')='review' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND COALESCE(json_extract(d.data,'$.matchState'),'')<>'review' AND COALESCE(f.attempts,0)>0 THEN 1 ELSE 0 END)`+metadataQueueJoin+`WHERE m.available=1 AND l.kind IN ('films','series') GROUP BY l.id ORDER BY l.name`)
+	rows, err := c.db.QueryContext(ctx, `SELECT l.id,l.name,l.kind,COUNT(*),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')<>'' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND json_extract(d.data,'$.matchState')='review' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND COALESCE(json_extract(d.data,'$.matchState'),'')<>'review' AND COALESCE(f.attempts,0)>0 THEN 1 ELSE 0 END)`+metadataQueueJoin+`WHERE m.available=1 AND l.kind IN (SELECT value FROM json_each(?)) GROUP BY l.id ORDER BY l.name`, kindList(queuedKinds(allowed)))
 	if err != nil {
 		return s, err
 	}
@@ -112,7 +129,7 @@ func (c *catalog) metadataStatus(ctx context.Context, allowed func(string) bool)
 	if rowErr != nil {
 		return s, rowErr
 	}
-	rows, err = c.db.QueryContext(ctx, `SELECT m.id,COALESCE(json_extract(d.data,'$.title'),m.name),f.message,f.attempts,l.kind`+metadataQueueJoin+`WHERE `+metadataPending+` AND f.attempts>0 ORDER BY f.attempts DESC,m.name LIMIT 50`)
+	rows, err = c.db.QueryContext(ctx, `SELECT m.id,COALESCE(json_extract(d.data,'$.title'),m.name),f.message,f.attempts,l.kind`+metadataQueueJoin+`WHERE `+metadataPending+` AND f.attempts>0 AND l.kind IN (SELECT value FROM json_each(?)) ORDER BY f.attempts DESC,m.name LIMIT 50`, kindList(queuedKinds(allowed)))
 	if err != nil {
 		return s, err
 	}
@@ -148,7 +165,7 @@ func (c *catalog) metadataStatus(ctx context.Context, allowed func(string) bool)
 		s.Message = "Identification terminée. Les correspondances incertaines restent à vérifier."
 	case len(c.queueProviders(ctx, allowed)) == 0:
 		s.State = "unconfigured"
-		s.Message = "Activez et configurez un fournisseur vidéo, puis vérifiez ses accès dans les paramètres de l’extension pour identifier les fiches en attente."
+		s.Message = "Activez et configurez un fournisseur compatible, puis vérifiez ses accès dans les paramètres de l’extension pour identifier les fiches en attente."
 	case s.RetryAt > time.Now().Unix():
 		s.State = "retry"
 	case pending == 0 && failed > 0:
@@ -193,9 +210,12 @@ func (c *catalog) metadataStep(ctx context.Context, allowed func(string) bool) t
 	if len(providers) == 0 {
 		return 5 * time.Second
 	}
-	film, series := providers["films"] != nil, providers["series"] != nil
+	served := []string{}
+	for kind := range providers {
+		served = append(served, kind)
+	}
 	var id string
-	err := c.db.QueryRowContext(ctx, `SELECT m.id`+metadataQueueJoin+`LEFT JOIN metadata_priorities p ON p.media_id=m.id AND p.revision=m.revision WHERE `+metadataPending+` AND ((l.kind='films' AND ?) OR (l.kind='series' AND ?)) AND COALESCE(f.attempts,0)<3 AND COALESCE(f.retry_at,0)<=? ORDER BY CASE WHEN p.media_id IS NULL THEN 1 ELSE 0 END,m.added_at DESC,m.id LIMIT 1`, film, series, time.Now().Unix()).Scan(&id)
+	err := c.db.QueryRowContext(ctx, `SELECT m.id`+metadataQueueJoin+`LEFT JOIN metadata_priorities p ON p.media_id=m.id AND p.revision=m.revision WHERE `+metadataPending+` AND l.kind IN (SELECT value FROM json_each(?)) AND COALESCE(f.attempts,0)<3 AND COALESCE(f.retry_at,0)<=? ORDER BY CASE WHEN p.media_id IS NULL THEN 1 ELSE 0 END,m.added_at DESC,m.id LIMIT 1`, kindList(served), time.Now().Unix()).Scan(&id)
 	if err != nil {
 		return 3 * time.Second
 	}
@@ -243,12 +263,9 @@ func (c *catalog) identifyQueued(ctx context.Context, m media, p MetadataProvide
 			}
 		}
 	}
-	title := m.Metadata.Title
-	if m.Kind == "series" {
-		title = m.Metadata.Series
-	}
+	title, automatic := seriesQueueTitle(m.Kind, *m.Metadata)
 	review := func() error { m.Metadata.MatchState = "review"; return c.saveMetadata(ctx, m, *m.Metadata) }
-	if title == "" || m.Metadata.EpisodeEnd > m.Metadata.Episode {
+	if title == "" || !automatic {
 		return review()
 	}
 	q := MetadataQuery{Kind: m.Kind, Title: title, Year: m.Metadata.Year}
@@ -268,11 +285,11 @@ func (c *catalog) metadataQueuedMessage(ctx context.Context) string {
 	if paused {
 		return "Analyse des fichiers terminée. L’identification des fiches est en pause ; reprenez-la dans le suivi des fiches."
 	}
-	return "Analyse des fichiers terminée. Les fiches vidéo en attente seront identifiées en arrière-plan si un fournisseur est configuré."
+	return "Analyse des fichiers terminée. Les fiches en attente seront identifiées en arrière-plan si un fournisseur est configuré."
 }
 func metadataQueueRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 	guard := func(w http.ResponseWriter, r *http.Request) bool {
-		if !allowed("films") && !allowed("series") {
+		if len(queuedKinds(allowed)) == 0 {
 			http.NotFound(w, r)
 			return false
 		}
@@ -312,7 +329,7 @@ func metadataQueueRoutes(mux *secureMux, c *catalog, allowed func(string) bool) 
 				return
 			}
 			defer c.metadataMu.Unlock()
-			_, err = c.db.ExecContext(ctx, `DELETE FROM metadata_failures WHERE media_id IN (SELECT m.id FROM media m JOIN libraries l ON l.id=m.library_id WHERE (l.kind='films' AND ?) OR (l.kind='series' AND ?)); UPDATE metadata_queue_state SET retry_at=0,message='' WHERE id=1`, allowed("films"), allowed("series"))
+			_, err = c.db.ExecContext(ctx, `DELETE FROM metadata_failures WHERE media_id IN (SELECT m.id FROM media m JOIN libraries l ON l.id=m.library_id WHERE l.kind IN (SELECT value FROM json_each(?))); UPDATE metadata_queue_state SET retry_at=0,message='' WHERE id=1`, kindList(queuedKinds(allowed)))
 		default:
 			problem(w, 400, "Action inconnue.")
 			return

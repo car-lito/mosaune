@@ -12,7 +12,7 @@ Audit initial d’E2, établi le 29 novembre 2026 à partir du code du serveur. 
 | Playlists | `server/music.go`, pochettes dans `experience.go` | Stockage, propriétaire, révision, limite de 100 et pochette sont communs. Mais le noyau impose encore que chaque élément soit un fichier d’une bibliothèque musicale (`l.kind='music'`) et lie les routes au module Musique. | Mixte : stockage, permissions et révisions à garder dans le noyau ; la règle « fichiers musicaux uniquement » appartient à l’extension Musique. Pas encore générique |
 | Progression et état « vu » | `server/experience.go` (`PATCH /api/v1/media/{id}/state`) | Révision du fichier, propriétaire. | Primitive commune |
 | Découverte locale | `server/discovery.go` | Jusqu’à la 0.0.94 : `videoKind`/`contentKind` figés ; rattachement d’un fichier à une œuvre différent pour la musique (lien d’album) et la vidéo (identifiant fournisseur) ; règle des épisodes propre aux séries ; noms `tmdb`/`musicbrainz` pour décider d’actualiser une fiche ; « regardé » pour tous les types. Depuis la 0.0.95, voir lot 2. | Traité (lot 2, 0.0.95), limites ci-dessous |
-| File de métadonnées | `server/metadata_queue.go` | Orchestration (file, reprises, échecs) commune, mais traitement réservé aux films/séries et règle propre aux séries. | Orchestration commune + règle média : priorité 3 |
+| File de métadonnées | `server/metadata_queue.go` | Jusqu’à la 0.0.96 : types traités (films, séries) écrits dans les requêtes et les routes ; titre de recherche et épisodes multiples propres aux séries. Depuis la 0.0.97, voir lot 3. | Orchestration traitée (lot 3, 0.0.97) ; règles Séries à extraire |
 | Recherche du catalogue | `server/catalogue_search.go` | Recherche locale déjà portée par les composants de catalogue. | Déjà extrait (à confirmer lors du lot 2) |
 | Correspondances d’albums, images | `provider_album_matches.go`, `visual_metadata.go` | Contrats `AlbumMatches`, `ImageReferenceProvider` ; vérifications `music` liées au type demandé. | Déjà extrait ; noyau = permissions et transport |
 | Pages et icônes | `server/ui_pages.go` | Liste figée des pages `films`, `series`, `music`. | Relève d’E5 (contributions UI), pas d’E2 |
@@ -41,3 +41,11 @@ Une clé de groupe vide signifie « fichier individuel » : seul le fichier choi
 - **Types et formulation :** `contentKind` lit la liste unique des familles (`availableModules`) ; la raison d’une suggestion utilise le mot de la famille (« regardé », « écouté »).
 
 **Limites :** la liste des familles reste définie par l’hôte (E4/E5). `videoKind` (dans `family_rules.go`) reste utilisé par les demandes, les affiches et la file de métadonnées (lots suivants). Rattachement, actualisation et formulation sont rendus neutres dans le noyau sans être déplacés dans un composant installable ; la règle des épisodes reste à extraire.
+
+## Lot 3 — file de métadonnées (0.0.97)
+
+- **Orchestration commune :** file, pause, reprises, échecs, priorités et suivi restent dans le noyau. Les types traités viennent de la déclaration des familles (`module.Queued`) : Films et séries déclarent `films` et `series`, Musique n’en déclare aucun (identifiée par ses tags et ses associations). Requêtes, routes, relance des erreurs et messages ne nomment plus de type.
+- **Preuve :** une déclaration de remplacement (musique traitée, films non) change ce que la file identifie ; sans type déclaré, rien n’est traité et les routes disparaissent ; un fournisseur désactivé pendant une recherche laisse le fichier en attente, sans échec ni écriture.
+- **Reste à extraire (famille Séries) :** chercher un épisode par le titre de sa série et laisser un fichier multi-épisodes en vérification (`seriesQueueTitle` dans `server/family_rules.go`, même règle multi-épisodes dans `applyProvider`). Ces règles sont isolées et nommées, pas extraites.
+
+**Limites :** la déclaration `Queued` appartient à la liste des familles définie par l’hôte (E4/E5) ; une famille installée par paquet ne peut pas encore la fournir.
