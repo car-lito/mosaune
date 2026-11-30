@@ -42,6 +42,10 @@ type ProviderInfo struct {
 	// attribution: a file served by Mosaune itself (see validAttributionLogo).
 	AttributionLogo string `json:"attributionLogo,omitempty"`
 	Website         string `json:"website"`
+	// DetailVersion is the provider's current detail format. Stored work
+	// details with an older Metadata.DetailVersion are fetched again when the
+	// work is opened; 0 means details never need a format refresh.
+	DetailVersion int `json:"detailVersion,omitempty"`
 }
 
 // validAttributionLogo accepts only a same-origin root file (svg or png), never

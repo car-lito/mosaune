@@ -11,7 +11,7 @@ Audit initial d’E2, établi le 29 novembre 2026 à partir du code du serveur. 
 | Sélections (rangées) | `server/experience.go` (`POST /api/v1/shelves`) | Surface déclarée par le fournisseur (`DiscoverySurface`), contrôle de la sélection et du contributeur. | Déjà extrait ; noyau = validation et permissions |
 | Playlists | `server/music.go`, pochettes dans `experience.go` | Stockage, propriétaire, révision, limite de 100 et pochette sont communs. Mais le noyau impose encore que chaque élément soit un fichier d’une bibliothèque musicale (`l.kind='music'`) et lie les routes au module Musique. | Mixte : stockage, permissions et révisions à garder dans le noyau ; la règle « fichiers musicaux uniquement » appartient à l’extension Musique. Pas encore générique |
 | Progression et état « vu » | `server/experience.go` (`PATCH /api/v1/media/{id}/state`) | Révision du fichier, propriétaire. | Primitive commune |
-| Découverte locale | `server/discovery.go` | `videoKind`/`contentKind` figés ; rattachement d’un fichier à une œuvre (`attachAvailability`) différent pour la musique (lien d’album) et la vidéo (identifiant fournisseur) ; numéro d’épisode des séries. | Règle média : priorité 2 |
+| Découverte locale | `server/discovery.go` | Jusqu’à la 0.0.94 : `videoKind`/`contentKind` figés ; rattachement d’un fichier à une œuvre différent pour la musique (lien d’album) et la vidéo (identifiant fournisseur) ; règle des épisodes propre aux séries ; noms `tmdb`/`musicbrainz` pour décider d’actualiser une fiche ; « regardé » pour tous les types. Depuis la 0.0.95, voir lot 2. | Traité (lot 2, 0.0.95), limites ci-dessous |
 | File de métadonnées | `server/metadata_queue.go` | Orchestration (file, reprises, échecs) commune, mais traitement réservé aux films/séries et règle propre aux séries. | Orchestration commune + règle média : priorité 3 |
 | Recherche du catalogue | `server/catalogue_search.go` | Recherche locale déjà portée par les composants de catalogue. | Déjà extrait (à confirmer lors du lot 2) |
 | Correspondances d’albums, images | `provider_album_matches.go`, `visual_metadata.go` | Contrats `AlbumMatches`, `ImageReferenceProvider` ; vérifications `music` liées au type demandé. | Déjà extrait ; noyau = permissions et transport |
@@ -32,3 +32,12 @@ Une clé de groupe vide signifie « fichier individuel » : seul le fichier choi
 **Preuve attendue :** un composant de catalogue de remplacement qui regroupe autrement change le résultat de l’association ; la désactivation pendant l’opération l’annule sans écriture partielle ; un fichier sans droit d’édition n’est jamais lié.
 
 **Décision :** accordée par le propriétaire le 29 novembre 2026 (association refusée si aucun catalogue musical n’est actif).
+
+## Lot 2 — rattachement des œuvres dans la découverte (0.0.95)
+
+- **Une seule règle de rattachement** (`fileOfWork`), identique pour tous les types : un fichier appartient à une œuvre s’il y est lié explicitement (lien enregistré par une famille, comme l’association d’album) ou si sa propre identification désigne cette œuvre (même type, fournisseur et identifiant). Un même identifiant dans un autre type reste une autre œuvre.
+- **Épisodes :** des métadonnées décrivant une partie (`Episode > 0`) désignent l’œuvre entière, quel que soit le type ; le texte propre à l’épisode n’est jamais promu.
+- **Actualisation des fiches :** le fournisseur déclare son format de fiche (`ProviderInfo.DetailVersion`) ; l’hôte ne nomme plus TMDB ni MusicBrainz. Un fournisseur désactivé pendant l’actualisation n’écrit rien.
+- **Types et formulation :** `contentKind` lit la liste unique des familles (`availableModules`) ; la raison d’une suggestion utilise le mot de la famille (« regardé », « écouté »).
+
+**Limites :** la liste des familles reste définie par l’hôte (E4/E5). `videoKind` reste utilisé par les demandes, les affiches et la file de métadonnées (lots suivants). Ces règles sont rendues neutres dans le noyau, pas déplacées dans un composant installable : aucune ne dépend plus d’un type ou d’un fournisseur nommé.

@@ -1,3 +1,13 @@
+## 0.0.95 — découverte : rattachement des œuvres identique pour tous les types (E2, lot 2)
+
+- Un fichier appartient à une œuvre s’il y est lié explicitement ou si sa propre identification la désigne, pour tous les types. Avant : liens seulement pour la musique, identification seulement pour la vidéo. Un morceau identifié par son fournisseur apparaît désormais comme disponible sur la fiche de l’œuvre correspondante.
+- Des métadonnées d’épisode désignent l’œuvre entière quel que soit le type (règle auparavant réservée aux séries).
+- L’actualisation d’une fiche suit le format déclaré par le fournisseur (`DetailVersion`) au lieu des noms TMDB et MusicBrainz écrits dans le serveur. Une fiche déjà détaillée d’un fournisseur indisponible s’affiche telle qu’enregistrée, sans tentative d’actualisation.
+- La raison d’une suggestion utilise le mot de la famille : « Parce que vous avez écouté… » pour la musique.
+- Message neutre lorsqu’aucune famille n’est active.
+- Tests : rattachement par lien et par identification, identifiant identique dans un autre type, format de fiche déclaré, fournisseur désactivé pendant l’actualisation sans écriture, formulation musicale ; absence de noms de fournisseurs ou de types dans `discovery.go`.
+- Non essayé dans le navigateur.
+
 ## 0.0.94 — association d’album : droits actuels et données de regroupement revérifiés
 
 Corrige deux garanties annoncées en 0.0.93 et prises en défaut par la revue :

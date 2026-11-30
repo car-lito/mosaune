@@ -67,8 +67,9 @@ func workID(kind, provider, id string) string {
 	sum := sha256.Sum256([]byte(kind + "\x00" + provider + "\x00" + id))
 	return hex.EncodeToString(sum[:])
 }
-func contentKind(kind string) bool { return videoKind(kind) || kind == "music" }
-func videoKind(kind string) bool   { return kind == "films" || kind == "series" }
+
+// contentKind reports whether a media family declares this kind.
+func contentKind(kind string) bool { _, ok := kindModule(kind); return ok }
 
 func (c *catalog) rememberWork(ctx context.Context, kind string, m Metadata, detailed bool) (string, error) {
 	if err := m.Presentation.Validate(); err != nil {
@@ -78,8 +79,10 @@ func (c *catalog) rememberWork(ctx context.Context, kind string, m Metadata, det
 		return "", errors.New("Œuvre invalide.")
 	}
 	id := workID(kind, m.Provider, m.ProviderID)
-	// A series is one work; episode-specific text is never promoted to its synopsis.
-	if kind == "series" && m.Episode > 0 {
+	// Metadata describing a part (an episode) designates the whole work it
+	// belongs to; part-specific text is never promoted to the work's synopsis.
+	// Driven by the declared fields, the same for every kind.
+	if m.Episode > 0 {
 		m.Title = m.Series
 		m.Overview = ""
 		m.Cast = nil
@@ -142,9 +145,21 @@ func (c *catalog) work(ctx context.Context, id string) (discoveryWork, error) {
 	w.Poster = w.PosterURL != "" || w.ref != "" || w.Metadata.ImageID != ""
 	return w, err
 }
+
+// fileOfWork is the one attachment rule, the same for every media kind: a
+// local file belongs to a work when it is explicitly linked to it (a link a
+// family records, such as an album edition association) or when its own
+// identification designates that work (same kind, provider and identifier).
+func fileOfWork(m media, id string) bool {
+	if m.WorkID != "" && m.WorkID == id {
+		return true
+	}
+	return m.Metadata != nil && m.Metadata.Provider != "" && m.Metadata.ProviderID != "" && workID(m.Kind, m.Metadata.Provider, m.Metadata.ProviderID) == id
+}
+
 func attachAvailability(w *discoveryWork, items []media) {
 	for _, m := range items {
-		if (w.Kind == "music" && m.WorkID == w.ID) || (m.Metadata != nil && m.Kind == w.Kind && m.Metadata.Provider == w.Metadata.Provider && m.Metadata.ProviderID == w.Metadata.ProviderID) {
+		if m.Kind == w.Kind && fileOfWork(m, w.ID) {
 			w.LocalIDs = append(w.LocalIDs, m.ID)
 			w.Watched = w.Watched || m.Completed
 		}
@@ -236,11 +251,15 @@ func (c *catalog) localWorks(ctx context.Context, allowed func(string) bool) ([]
 func discoveryRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 	guard := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !allowed("films") && !allowed("series") && !allowed("music") {
-				problem(w, 404, "Le module vidéo est désactivé.")
-				return
+			for _, m := range availableModules {
+				for _, kind := range m.Kinds {
+					if allowed(kind) {
+						next(w, r)
+						return
+					}
+				}
 			}
-			next(w, r)
+			problem(w, 404, "Aucune famille de médias n’est active.")
 		}
 	}
 	resolve := func(w http.ResponseWriter, r *http.Request) (discoveryWork, bool) {
@@ -304,8 +323,8 @@ func discoveryRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 					return
 				}
 				attachAvailability(&seed, items)
-				if seed.Watched {
-					reason = "Parce que vous avez regardé « " + seed.Metadata.Title + " »"
+				if family, ok := kindModule(seed.Kind); ok && seed.Watched && family.Completed != "" {
+					reason = "Parce que vous avez " + family.Completed + " « " + seed.Metadata.Title + " »"
 				}
 			}
 		}
@@ -402,9 +421,12 @@ func discoveryRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			return
 		}
 		warning := ""
-		if !item.detailed || ((item.Metadata.Provider == "tmdb" || item.Metadata.Provider == "musicbrainz") && item.Metadata.DetailVersion < 2) {
-			p := c.provider(item.Metadata.Provider)
-			if p != nil && providerEnabled(p) && supportsProvider(p, item.Kind) {
+		// Stored details are refreshed when missing, or older than the detail
+		// format the provider itself declares (ProviderInfo.DetailVersion).
+		p := c.provider(item.Metadata.Provider)
+		usable := p != nil && providerEnabled(p) && supportsProvider(p, item.Kind)
+		if !item.detailed || (usable && item.Metadata.DetailVersion < p.Info().DetailVersion) {
+			if usable {
 				ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 				defer cancel()
 				ctx, done, e := beginProvider(ctx, p)

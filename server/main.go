@@ -23,19 +23,43 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.94"
+const version = "0.0.95"
 
 type module struct {
 	ID    string   `json:"id"`
 	Name  string   `json:"name"`
 	Kinds []string `json:"kinds"`
+	// Completed is the family's wording for a finished item ("regardé",
+	// "écouté"), so shared screens never assume a media kind.
+	Completed string `json:"-"`
+}
+
+// availableModules is the single host list of media families and the kinds
+// they own. Shared services ask it (contentKind, kindModule) instead of
+// repeating kind names.
+var availableModules = map[string]module{
+	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé"},
+	"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}, Completed: "écouté"},
+}
+
+// videoKind is still used by acquisition, posters and the metadata queue,
+// which later E2 lots address (docs/architecture/E2-AUDIT.md).
+func videoKind(kind string) bool { return kind == "films" || kind == "series" }
+
+// kindModule returns the family owning a media kind.
+func kindModule(kind string) (module, bool) {
+	for _, m := range availableModules {
+		for _, k := range m.Kinds {
+			if k == kind {
+				return m, true
+			}
+		}
+	}
+	return module{}, false
 }
 
 func enabledModules(value string) ([]module, error) {
-	available := map[string]module{
-		"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}},
-		"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}},
-	}
+	available := availableModules
 	result := []module{}
 	seen := map[string]bool{}
 	for _, entry := range strings.Split(value, ",") {

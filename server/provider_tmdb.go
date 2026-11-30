@@ -33,7 +33,7 @@ func newTMDBProvider(db *sql.DB) *tmdbProvider {
 	return &tmdbProvider{state: providerLifecycle{moduleUnavailable: !installed}, extension: tmdbExtension{installed: installed, enabled: installed, gate: make(chan struct{}, 1)}, db: db, client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirection refusée") }}}
 }
 func (p *tmdbProvider) Info() ProviderInfo {
-	return ProviderInfo{ID: "tmdb", Name: "TMDB", ContractVersion: 1, Kinds: []string{"films", "series"}, RequiresCredential: true, NetworkHosts: []string{"api.themoviedb.org", "image.tmdb.org", "i.ytimg.com"}, Attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.", AttributionLogo: "/tmdb-logo.svg", Website: "https://www.themoviedb.org"}
+	return ProviderInfo{ID: "tmdb", DetailVersion: 2, Name: "TMDB", ContractVersion: 1, Kinds: []string{"films", "series"}, RequiresCredential: true, NetworkHosts: []string{"api.themoviedb.org", "image.tmdb.org", "i.ytimg.com"}, Attribution: "This product uses the TMDB API but is not endorsed or certified by TMDB.", AttributionLogo: "/tmdb-logo.svg", Website: "https://www.themoviedb.org"}
 }
 func (p *tmdbProvider) wait(ctx context.Context) error {
 	return p.rate.wait(ctx, 300*time.Millisecond)
