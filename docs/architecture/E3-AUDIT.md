@@ -1,0 +1,69 @@
+# Audit E3 — distribution indépendante
+
+Préparé le 30 novembre 2026 sur la base 0.0.102, avant tout code E3. Critère de la [roadmap](../ROADMAP.md) : un paquet externe crédible utilise son format et sa source **sans modification du noyau**, sans chargement natif arbitraire. Critère obligatoire reporté d’E1 : installer un second fournisseur par paquet, enregistrer ses réglages, le mettre à jour puis restaurer sa version précédente, sans perte de clé ni effet sur un autre fournisseur.
+
+Ce document relève l’existant et propose un découpage. Les lots sont des propositions à valider ; les décisions marquées **(propriétaire)** ne doivent pas être devinées.
+
+## Ce qui est déjà générique
+
+- **Contrats exécutables bornés :** moteur WASI (mémoire, durée, taille d’entrée/sortie), registre partagé avec révisions, activation et choix, cycle install / mise à jour / restauration / retrait des composants médias (`recognition_packages`), imports locaux et dépôts GitHub avec empreinte.
+- **Capacités de métadonnées :** `metadata.search.v1` et `metadata.details.v1` (`extension-kit/capabilities/metadata/v1`), identifiants (`IDENTIFIERS.md`), découverte déclarée, présentation.
+- **Réglages :** formulaires déclarés par schéma et secrets protégés (E1), conservation entre versions prouvée.
+- **Transport :** profil v1 déclaré (sources, URL de base, tailles, délais, cadence, cache) appliqué par `provider_http.go`. Contrôle des destinations à chaque redirection. Utilisé par TMDB 0.7.0 et le composant Musique.
+- **Routeur commun des paquets fournisseurs** (`provider_packages_http.go`, 0.0.79) et liaison aux dépôts par identifiants déclarés (0.0.81), testés avec un second adaptateur simulé et une autre clé.
+- **Cycle de vie :** `beginProvider` / `providerCommit`, annulation à la désactivation, aucun repli caché.
+
+## Ce qui reste propre à un fournisseur ou fixé par l’hôte
+
+| Où | Constat | Effet sur le critère |
+|---|---|---|
+| `provider_packages.go` | Stockage, vérification, installation, restauration et retrait écrits pour la ligne `id='tmdb'`. Une seule clé de confiance (`resources.ProviderPublicKey`). Test de démarrage qui exige `provider == "tmdb"`. | Bloque le critère obligatoire : un second fournisseur ne peut pas être installé par ce parcours. |
+| `provider_tmdb_extension*.go`, `provider_tmdb_*.go` | Le programme TMDB est en WASI, mais sa liaison à l’hôte est du Go propre à TMDB : grammaire des chemins, adresses d’images, clés YouTube, conversion des fiches. | Un nouveau fournisseur demanderait du Go dans le noyau. |
+| `provider_musicbrainz*.go` | Adaptateur Go natif embarqué. Le décodage est déjà dans le composant Musique (WASI), le transport est déclaré. | À classer : primitive hôte approuvée ou adaptateur à déplacer **(propriétaire)**. |
+| `provider_composition.go` | Liste des fabriques approuvées (`tmdb`, `musicbrainz`) compilées dans le binaire. | Normal pour du code natif ; un fournisseur externe doit passer par un adaptateur générique, pas par cette liste. |
+| `extension-kit/acquisitionconfig` (`connectors`) et `acquisition_arr.go` | Connecteurs Radarr/Sonarr fixés par l’hôte ; transport HTTP natif dédié. | Un connecteur tiers est impossible sans modifier le noyau. |
+| `provider_authorizations.go`, `provider_tmdb_authorizations.go` | Autorisations réseau rattachées aux fournisseurs connus. | Pas d’attribution générique par source déclarée. |
+| Imports de composants médias | Format local **sans signature** ; seule réserve : préfixe `mosaune.*`. | Confiance des éditeurs à définir. |
+| Limites | Bornes par moteur et par appel. Pas de budget global (moteurs simultanés, mémoire totale, cache ou stockage par extension). | Exigé par E3. |
+| Stockage privé et migrations | Pas de stockage privé par extension. Les mises à jour de composants fournis passent par des migrations écrites dans l’hôte (34–53), une par composant. | Une extension externe ne peut ni stocker ses données ni faire évoluer leur format. |
+
+## Lots proposés
+
+1. **Installateur générique de paquets fournisseurs** (critère obligatoire).
+   - `provider_packages` indexé par fournisseur, sans ligne `tmdb` écrite dans le code.
+   - Vérification de la signature selon une liste de clés de confiance, pas une clé unique.
+   - Test de démarrage générique.
+   - Preuve : second fournisseur installé, réglages enregistrés, mise à jour, restauration, retrait ; clés d’un autre fournisseur intactes.
+   - Migration des installations TMDB existantes, sans modifier les archives publiées.
+2. **Adaptateur hôte générique pour fournisseurs WASI.**
+   - Une implémentation de `MetadataProvider` au-dessus de `metadata.search.v1` et `metadata.details.v1`, alimentée par les déclarations du paquet : sources du profil transport, grammaire des références d’images, types servis, réglages.
+   - TMDB y est migré ; la liaison Go propre à TMDB est retirée, ou chaque reste est justifié comme primitive.
+   - Preuve : un fournisseur externe d’exemple, servi par un serveur de test local, fonctionne sans modifier le noyau.
+3. **Autorisations réseau par source déclarée.**
+   - Consentement administrateur à l’installation, par source.
+   - Une mise à jour qui ajoute une source redemande l’accord ; aucun accord n’est élargi automatiquement.
+   - Refus avant tout accès réseau, révocation pendant un appel.
+4. **Connecteurs de téléchargement déclarés.**
+   - La liste Radarr/Sonarr devient des déclarations du composant de demandes, avec un profil transport.
+   - L’hôte garde le transport HTTP borné et les secrets.
+   - Preuve : un connecteur de remplacement ou supplémentaire, sans changer `acquisitionconfig`.
+5. **Budgets globaux.** Plafonds de moteurs simultanés, de mémoire cumulée, de cache et de stockage par extension. Refus explicite quand un plafond est atteint, mesuré sur ARM64 avant de fixer les valeurs.
+6. **Stockage privé et migrations d’extension.**
+   - Espace clé-valeur privé par extension, avec quota, sans accès SQL.
+   - Version de schéma déclarée, migration exécutée par l’extension dans une transaction de l’hôte.
+   - Nettoyage au retrait, sans toucher les données partagées.
+7. **Recette E3.** Paquet externe complet (fournisseur, réglages, transport, stockage) publié dans un dépôt d’exemple, installé, mis à jour, restauré, désactivé pendant un appel puis retiré, sur un catalogue neuf.
+
+Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et ne dépend d’aucune décision ouverte, à condition de garder la clé actuelle comme seule clé de confiance par défaut.
+
+## Décisions à prendre **(propriétaire)**
+
+- **Modèle de confiance :** qui signe les paquets externes ? Clés ajoutées par l’administrateur, liste fournie avec Mosaune, ou paquets non signés limités à certains rôles ? Sans décision, le lot 1 garde la clé officielle et accepte des clés supplémentaires uniquement dans les tests.
+- **MusicBrainz :** le garder comme adaptateur hôte approuvé et documenté, ou le porter vers l’adaptateur générique dans E3 ?
+- **Fournisseur externe de démonstration :** un service fictif servi localement dans les tests, ou une vraie source publique ? Une vraie source impose de vérifier ses conditions d’utilisation avant toute publication.
+- **Connecteurs :** inclure le lot 4 dans E3, ou le reporter à D4 (acquisition au-delà de la vidéo) ?
+
+## Hors E3
+
+- Le raccordement des routes `/music/…` aux familles relève d’E4/E5 (voir [E2-AUDIT](E2-AUDIT.md)).
+- La licence et la politique communautaire restent des décisions ouvertes (N4) : cet audit ne les tranche pas.
