@@ -1,3 +1,11 @@
+## 0.0.98 — playlists : types acceptés déclarés par les familles (E2, lot 4)
+
+- Les fichiers acceptés par les playlists viennent de la déclaration des familles (`module.Playlists` ; Musique déclare la musique), au lieu de la règle « bibliothèque musicale » écrite dans le serveur. Routes, pochette et contrôle d’accès suivent la même déclaration. Comportement inchangé avec les familles actuelles.
+- À l’enregistrement, le compte, la session et le droit de voir chaque fichier sont relus dans la transaction d’écriture : un accès retiré entre-temps refuse l’enregistrement (`403`, rien d’écrit).
+- Messages neutres (type non accepté, aucune famille proposant des playlists). Les adresses `/api/v1/music/playlists` sont conservées.
+- Tests : déclaration de remplacement (films acceptés, musique refusée), aucune déclaration (routes absentes), accès retiré par l’API administrateur pendant un enregistrement.
+- Non essayé dans le navigateur.
+
 ## 0.0.97 — file de métadonnées pilotée par les familles (E2, lot 3)
 
 - La file d’identification automatique traite les types que les familles déclarent (`module.Queued` : films et séries pour Films et séries, aucun pour Musique), au lieu d’une liste écrite dans ses requêtes, ses routes et la relance des erreurs. Comportement inchangé avec les familles actuelles.

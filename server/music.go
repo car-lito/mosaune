@@ -4,14 +4,24 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-// Playlists belong to the optional music module. They reference catalog IDs,
-// never file paths; removing a track from a playlist cannot delete a media file.
+// Playlists are shared storage (owner, revision, limits, cover). Which files
+// they accept is a family declaration (module.Playlists; Musique declares its
+// music kind), never a kind written here. They reference catalog IDs, never
+// file paths; removing a track from a playlist cannot delete a media file.
+//
+// playlistSaveHook is nil outside tests: it runs between the request's first
+// checks and the write transaction, where a real rights change can land.
+var playlistSaveHook func()
+
+var errPlaylistRightsChanged = errors.New("Vos droits ont changé pendant l’enregistrement. Rien n’a été enregistré.")
+
 type playlistTrack struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -51,8 +61,8 @@ func migrateMusic(db *sql.DB) error {
 func musicRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 	guard := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if !allowed("music") {
-				problem(w, 404, "Le module musique est désactivé.")
+			if len(playlistKinds(allowed)) == 0 {
+				problem(w, 404, "Aucune famille active ne propose de playlists.")
 				return
 			}
 			next(w, r)
@@ -118,12 +128,28 @@ func musicRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			problem(w, 400, "Version de playlist invalide.")
 			return
 		}
+		if playlistSaveHook != nil {
+			playlistSaveHook()
+		}
 		tx, err := c.db.BeginTx(r.Context(), nil)
 		if err != nil {
 			problem(w, 500, "Enregistrement impossible.")
 			return
 		}
 		defer tx.Rollback()
+		// Rights are read again inside the write transaction (single-connection
+		// database): a grant removed, an account disabled or a session revoked
+		// since the checks above stops the write.
+		current, err := currentRights(r.Context(), tx)
+		if errors.Is(err, errAlbumRightsChanged) {
+			problem(w, 403, errPlaylistRightsChanged.Error())
+			return
+		}
+		if err != nil {
+			problem(w, 500, "Enregistrement impossible.")
+			return
+		}
+		accepted := kindList(playlistKinds(allowed))
 		p := playlist{ID: r.PathValue("id"), Name: input.Name, Revision: input.Revision + 1, Tracks: []playlistTrack{}}
 		if create {
 			var count int
@@ -140,13 +166,17 @@ func musicRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		// Retain unavailable tracks and duplicates, including their order. A missing
 		// disk should never silently truncate a saved playlist when it is renamed.
 		for _, id := range input.TrackIDs {
-			var name string
-			if err = tx.QueryRowContext(r.Context(), `SELECT m.name FROM media m JOIN libraries l ON l.id=m.library_id WHERE m.id=? AND l.kind='music'`, id).Scan(&name); err != nil {
+			var name, library, kind string
+			if err = tx.QueryRowContext(r.Context(), `SELECT m.name,m.library_id,l.kind FROM media m JOIN libraries l ON l.id=m.library_id WHERE m.id=? AND l.kind IN (SELECT value FROM json_each(?))`, id, accepted).Scan(&name, &library, &kind); err != nil {
 				if err == sql.ErrNoRows {
-					problem(w, 400, "Un morceau ne fait pas partie de la bibliothèque musicale.")
+					problem(w, 400, "Ce fichier ne peut pas être ajouté à une playlist : son type n’est pas accepté par les familles actives.")
 				} else {
 					problem(w, 500, "Enregistrement impossible.")
 				}
+				return
+			}
+			if !canLibrary(current, library, kind, "view") {
+				problem(w, 403, errPlaylistRightsChanged.Error())
 				return
 			}
 			p.Tracks = append(p.Tracks, playlistTrack{ID: id, Name: name})

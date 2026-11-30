@@ -34,7 +34,7 @@ func (c *catalog) authorize(pattern string, r *http.Request) bool {
 	}
 	if strings.Contains(pattern, "/music/playlists/{id}") {
 		var owner string
-		return canKind(r.Context(), "music") && c.db.QueryRowContext(r.Context(), `SELECT owner FROM playlists WHERE id=?`, r.PathValue("id")).Scan(&owner) == nil && owner == u.ID
+		return canPlaylists(r.Context()) && c.db.QueryRowContext(r.Context(), `SELECT owner FROM playlists WHERE id=?`, r.PathValue("id")).Scan(&owner) == nil && owner == u.ID
 	}
 	if u.Admin {
 		return true
@@ -60,7 +60,7 @@ func (c *catalog) authorize(pattern string, r *http.Request) bool {
 		return c.mediaPermission(ctx, id, action)
 	}
 	if strings.Contains(pattern, "/music/playlists") {
-		if !canKind(ctx, "music") {
+		if !canPlaylists(ctx) {
 			return false
 		}
 		if id == "" {

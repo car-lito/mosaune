@@ -24,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.97"
+const version = "0.0.98"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -37,6 +37,9 @@ type module struct {
 	// identifies automatically with a provider. Music is identified by its
 	// tags and album associations, so it declares none.
 	Queued []string `json:"-"`
+	// Playlists lists the kinds whose files the family's playlists accept.
+	// Storage, owner, revision, limits and covers are shared core primitives.
+	Playlists []string `json:"-"`
 }
 
 // availableModules is the single host list of media families and the kinds
@@ -44,7 +47,28 @@ type module struct {
 // instead of repeating kind names.
 var availableModules = map[string]module{
 	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé", Queued: []string{"films", "series"}},
-	"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}, Completed: "écouté"},
+	"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}, Completed: "écouté", Playlists: []string{"music"}},
+}
+
+// playlistKinds returns, sorted, the kinds families declare for playlists
+// that allowed accepts (pass func(string) bool { return true } for all).
+func playlistKinds(allowed func(string) bool) []string {
+	kinds := []string{}
+	for _, m := range availableModules {
+		for _, k := range m.Playlists {
+			if allowed(k) {
+				kinds = append(kinds, k)
+			}
+		}
+	}
+	sort.Strings(kinds)
+	return kinds
+}
+
+// canPlaylists reports whether the account may use playlists: it must have
+// access to at least one kind a family declares for them.
+func canPlaylists(ctx context.Context) bool {
+	return len(playlistKinds(func(k string) bool { return canKind(ctx, k) })) > 0
 }
 
 // queuedKinds returns, sorted, the kinds a family declares for the metadata

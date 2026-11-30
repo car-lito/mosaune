@@ -284,7 +284,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		}
 	})
 	mux.HandleFunc("PUT /api/v1/music/playlists/{id}/cover", func(w http.ResponseWriter, r *http.Request) {
-		if !allowed("music") {
+		if len(playlistKinds(allowed)) == 0 {
 			problem(w, 404, "Module désactivé.")
 			return
 		}
@@ -332,7 +332,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		sendJSON(w, 200, map[string]any{"imageId": imageID, "revision": revision + 1})
 	})
 	mux.HandleFunc("GET /api/v1/music/playlists/{id}/cover", func(w http.ResponseWriter, r *http.Request) {
-		if !allowed("music") {
+		if len(playlistKinds(allowed)) == 0 {
 			http.NotFound(w, r)
 			return
 		}
