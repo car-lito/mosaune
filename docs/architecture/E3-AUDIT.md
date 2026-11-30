@@ -67,6 +67,8 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   
   TMDB passe par cet installateur, avec son profil `tmdb.v1` et son retrait qui conserve les réglages encore utilisés par son adaptateur. Preuve (`provider_package_host_test.go`) : un second fournisseur, vrai module WASM signé, passe par les routes normales (aperçu, installation, réglages, mise à jour, restauration, échec du test de démarrage, retrait). Sa clé est conservée et TMDB n’est pas touché. Une clé non reconnue est refusée.
   
+  **0.0.104 :** l’état attendu (paquet installé, version précédente) est relu dans la transaction d’écriture, avant toute modification. Une opération concurrente fait donc refuser l’écriture, sans dépendre d’un verrou propre à l’adaptateur.
+  
   **Limite :** l’adaptateur de ce second fournisseur est encore un code de test. L’indépendance sera prouvée seulement avec le lot 2.
 
 ## Décisions du propriétaire (30 novembre 2026)

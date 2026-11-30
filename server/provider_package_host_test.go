@@ -205,6 +205,73 @@ func TestSecondProviderPackageLifecycle(t *testing.T) {
 	}
 }
 
+// The expected state is rechecked inside the write transaction: a change
+// committed between the first check and the write (another installation, a
+// removal, another restoration) refuses the whole operation and leaves the
+// other change intact (owner review of 0.0.103).
+func TestPackageHostRechecksStateAtWrite(t *testing.T) {
+	c, _ := testCatalog(t)
+	ctx := context.Background()
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	h := providerPackageHost{db: c.db, provider: "exemple", validate: exampleProfile, keys: func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }}
+	schema := configuration.Schema{Version: 1, Title: "Exemple", Fields: []configuration.Field{{ID: "jeton", Label: "Jeton", Type: "secret", MinLength: 8, MaxLength: 200, Format: "token"}}}
+	first, next := exampleArchive(t, key, "1.0.0", schema), exampleArchive(t, key, "1.1.0", schema)
+	install := func(pack f.Package, expected string, rollback bool, between func()) error {
+		engine, _, err := h.install(ctx, pack, expected, rollback, func(bool) bool {
+			if between != nil {
+				between()
+			}
+			return false
+		})
+		if engine != nil {
+			_ = engine.Close()
+		}
+		return err
+	}
+	stored := func() (string, string) {
+		var current, previous string
+		_ = c.db.QueryRow(`SELECT checksum,previous_checksum FROM provider_packages WHERE id='exemple'`).Scan(&current, &previous)
+		return current, previous
+	}
+	// 1. Empty slot: another installation commits 1.0.0 in between.
+	err := install(next, "", false, func() {
+		if e := install(first, "", false, nil); e != nil {
+			t.Fatal(e)
+		}
+	})
+	if current, _ := stored(); !errors.Is(err, errProviderPackageChanged) || current != first.Checksum {
+		t.Fatal("stale install over an empty slot", err)
+	}
+	// 2. Update expected over 1.0.0, removed in between: nothing is recreated.
+	err = install(next, first.Checksum, false, func() {
+		if e := h.uninstall(ctx, first.Checksum, nil); e != nil {
+			t.Fatal(e)
+		}
+	})
+	if current, _ := stored(); !errors.Is(err, errProviderPackageChanged) || current != "" {
+		t.Fatal("stale install after removal", err, current)
+	}
+	// 3. Restoration whose previous version changed in between.
+	if err = install(first, "", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err = install(next, first.Checksum, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	err = install(first, next.Checksum, true, func() {
+		if _, e := c.db.Exec(`UPDATE provider_packages SET previous=NULL,previous_checksum='' WHERE id='exemple'`); e != nil {
+			t.Fatal(e)
+		}
+	})
+	if current, previous := stored(); err == nil || current != next.Checksum || previous != "" {
+		t.Fatal("stale restoration", err)
+	}
+	s, _ := (registry.SQLStore{DB: c.db}).Load(ctx)
+	if entry, ok := registryEntryFor(s, exampleModule); !ok || entry.Descriptor.Version != "1.1.0" {
+		t.Fatal("registry changed by a refused write", entry)
+	}
+}
+
 // Without an explicit trust, nothing is trusted: the official key is the
 // only default, and an empty key list refuses every archive.
 func TestPackageTrustIsExplicit(t *testing.T) {

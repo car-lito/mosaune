@@ -21,6 +21,8 @@ type trustedKey struct {
 	Key   ed25519.PublicKey
 }
 
+var errProviderPackageChanged = errors.New("L’installation a changé. Vérifiez de nouveau le paquet.")
+
 func officialProviderKeys() []trustedKey {
 	return []trustedKey{{Label: "Clé de développement Mosaune", Key: trustedProviderKey()}}
 }
@@ -123,7 +125,7 @@ func (h providerPackageHost) checkMutation(ctx context.Context, pack packageform
 		return current, false, err
 	}
 	if current.Checksum != expected {
-		return current, exists, errors.New("L’installation a changé. Vérifiez de nouveau le paquet.")
+		return current, exists, errProviderPackageChanged
 	}
 	if exists && current.Manifest.Descriptor.ID != pack.Manifest.Descriptor.ID {
 		return current, exists, errors.New("Une mise à jour doit conserver l’identifiant du module installé.")
@@ -159,7 +161,23 @@ func (h providerPackageHost) previousPackage(ctx context.Context, previous strin
 // the caller's transaction. Authorizations keep earlier denials and are never
 // granted by an update.
 func (h providerPackageHost) commit(ctx context.Context, tx *sql.Tx, pack, current packageformat.Package, enabled, rollback bool) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO provider_packages(id,archive,checksum,previous,previous_checksum) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET archive=excluded.archive,checksum=excluded.checksum,previous=excluded.previous,previous_checksum=excluded.previous_checksum`, h.provider, pack.Archive, pack.Checksum, current.Archive, current.Checksum)
+	// The expected state was checked before preparing the candidate; another
+	// installation, restoration or removal may have committed since. Recheck it
+	// here, in the write transaction, before any package, registry or settings
+	// change (the catalogue database has a single connection).
+	var stored, previous string
+	err := tx.QueryRowContext(ctx, `SELECT checksum,previous_checksum FROM provider_packages WHERE id=?`, h.provider).Scan(&stored, &previous)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if stored != current.Checksum { // empty on both sides when nothing is installed
+
+		return errProviderPackageChanged
+	}
+	if rollback && previous != pack.Checksum {
+		return errors.New("Version précédente modifiée ou absente.")
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO provider_packages(id,archive,checksum,previous,previous_checksum) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET archive=excluded.archive,checksum=excluded.checksum,previous=excluded.previous,previous_checksum=excluded.previous_checksum`, h.provider, pack.Archive, pack.Checksum, current.Archive, current.Checksum)
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `INSERT INTO provider_runtime(id,enabled) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled`, h.provider, enabled)
 	}

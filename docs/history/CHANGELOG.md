@@ -1,3 +1,10 @@
+## 0.0.104 — installateur générique : état revérifié à l’écriture (E3, lot 1)
+
+- Correction de la 0.0.103 : l’état attendu (paquet installé, version précédente pour une restauration) était vérifié avant de préparer le module, mais pas de nouveau au moment d’écrire. Une installation pouvait donc écraser un paquet enregistré entre-temps par une autre opération, sans conflit et sans garder de version précédente.
+- Le paquet et la version précédente sont maintenant relus dans la transaction d’écriture, avant toute modification du paquet, du registre ou des réglages. Le moindre changement annule l’opération entière, sans dépendre d’un verrou propre à l’adaptateur.
+- Tests : reproduction de la revue ; installation concurrente sur un emplacement vide ; retrait pendant une mise à jour (rien n’est recréé) ; restauration dont la version précédente change ; registre inchangé après un refus.
+- Non essayé dans le navigateur.
+
 ## 0.0.103 — installateur générique des paquets fournisseurs (E3, lot 1)
 
 - E2 est clos. L’audit E3 publié (`docs/architecture/E3-AUDIT.md`) contient les décisions du propriétaire : clé officielle seule par défaut, MusicBrainz vers l’adaptateur générique, connecteurs dans E3, source de démonstration fictive locale.

@@ -9,7 +9,7 @@ Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles
 - un test de démarrage `system.health.v1` qui doit renvoyer la version du module **et** l’identité du fournisseur ;
 - l’enregistrement atomique du registre, des réglages (sous l’identité du module) et des autorisations. Une mise à jour n’accorde jamais un accès refusé.
 
-`install` refait les contrôles d’état au moment de la mutation et démarre le candidat avant toute écriture. `uninstall` accepte un traitement complémentaire dans la même transaction, par exemple pour conserver des réglages encore utilisés. L’adaptateur garde seulement son identité, son profil et la gestion de son moteur.
+`install` contrôle l’état attendu, démarre le candidat, puis relit cet état dans la transaction d’écriture, avant toute modification (0.0.104) : un changement concurrent annule l’opération. `uninstall` accepte un traitement complémentaire dans la même transaction, par exemple pour conserver des réglages encore utilisés. L’adaptateur garde seulement son identité, son profil et la gestion de son moteur.
 
 ## Références d’images — 0.0.84
 
