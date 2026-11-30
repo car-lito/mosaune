@@ -375,6 +375,17 @@ func (c *catalog) libraries(ctx context.Context) ([]library, error) {
 	return result, rows.Err()
 }
 
+// applyMetadataName sets the displayed name from stored metadata, as the
+// catalogue shows it (also used to recheck grouping inputs before a write).
+func applyMetadataName(m *media) {
+	if m.Metadata != nil && m.Metadata.Title != "" {
+		m.Name = m.Metadata.Title
+		if m.Metadata.Series != "" {
+			m.Name = fmt.Sprintf("%s · S%02dE%02d · %s", m.Metadata.Series, m.Metadata.Season, m.Metadata.Episode, m.Metadata.Title)
+		}
+	}
+}
+
 func (c *catalog) items(ctx context.Context) ([]media, error) {
 	rows, err := c.db.QueryContext(ctx, `SELECT m.id,m.library_id,m.name,m.relative_path,l.kind,m.size,m.position,m.duration,m.completed,m.revision,COALESCE(d.data,'{}'),m.added_at,m.last_played,COALESCE(a.work_id,'') FROM media m LEFT JOIN album_links a ON a.media_id=m.id AND a.revision=m.revision JOIN libraries l ON l.id=m.library_id LEFT JOIN metadata d ON d.media_id=m.id AND d.revision=m.revision WHERE m.available=1 ORDER BY m.name COLLATE NOCASE,m.id`)
 	if err != nil {
@@ -390,12 +401,7 @@ func (c *catalog) items(ctx context.Context) ([]media, error) {
 		}
 		m.URL = "/api/v1/media/" + m.ID + "/stream"
 		_ = json.Unmarshal([]byte(metadataJSON), &m.Metadata)
-		if m.Metadata != nil && m.Metadata.Title != "" {
-			m.Name = m.Metadata.Title
-			if m.Metadata.Series != "" {
-				m.Name = fmt.Sprintf("%s · S%02dE%02d · %s", m.Metadata.Series, m.Metadata.Season, m.Metadata.Episode, m.Metadata.Title)
-			}
-		}
+		applyMetadataName(&m)
 		if canLibrary(ctx, m.LibraryID, m.Kind, "view") {
 			result = append(result, m)
 		}

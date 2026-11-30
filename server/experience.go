@@ -275,6 +275,8 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			problem(w, 409, err.Error())
 		case errors.Is(err, errAlbumFilesChanged):
 			problem(w, 409, err.Error())
+		case errors.Is(err, errAlbumRightsChanged):
+			problem(w, 403, err.Error())
 		case err != nil:
 			problem(w, 500, "Association impossible. Rien n’a été enregistré.")
 		default:

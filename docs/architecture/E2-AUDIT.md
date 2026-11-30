@@ -27,6 +27,8 @@ Hors E2 : l’installateur de paquets fournisseurs propre à TMDB (E3) et les em
 
 Une clé de groupe vide signifie « fichier individuel » : seul le fichier choisi est associé, jamais l’ensemble des fichiers sans groupe. Le groupe est calculé et écrit dans une même session du composant : un changement, une désactivation ou un autre choix pendant le calcul annule l’écriture. Droits d’édition et révision de chaque fichier sont revérifiés dans la transaction.
 
+**Complément 0.0.94 :** les droits sont relus dans la base au moment d’écrire (pas dans l’instantané de session) ; une modification de métadonnées ne changeant pas la révision, les données transmises au composant (fichiers visibles, noms, métadonnées) sont comparées à leur état actuel. Toute différence annule l’association.
+
 **Preuve attendue :** un composant de catalogue de remplacement qui regroupe autrement change le résultat de l’association ; la désactivation pendant l’opération l’annule sans écriture partielle ; un fichier sans droit d’édition n’est jamais lié.
 
 **Décision :** accordée par le propriétaire le 29 novembre 2026 (association refusée si aucun catalogue musical n’est actif).

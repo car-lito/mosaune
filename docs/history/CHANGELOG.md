@@ -1,3 +1,11 @@
+## 0.0.94 — association d’album : droits actuels et données de regroupement revérifiés
+
+Corrige deux garanties annoncées en 0.0.93 et prises en défaut par la revue :
+- Les droits sont relus dans la base au moment d’écrire, et non plus dans l’instantané de session pris au début de la requête. Un droit retiré, un compte désactivé, une session révoquée ou une visibilité modifiée pendant le calcul annule toute l’association (`403`, rien d’enregistré). Ces contrôles et l’écriture se font dans une même transaction (base à connexion unique).
+- Une modification des métadonnées ne change pas la révision du fichier. Avant d’écrire, l’hôte compare désormais les données transmises au composant (fichiers visibles, noms, métadonnées, révisions) avec leur état actuel. Un morceau déplacé vers un autre album ou un fichier apparu pendant le calcul annule toute l’opération (`409`).
+- Tests : métadonnées modifiées et fichier ajouté pendant le calcul ; droit retiré, accès retiré, compte désactivé et session révoquée ; retrait réel par l’API administrateur pendant l’association (route complète).
+- Non essayé dans le navigateur.
+
 ## 0.0.93 — association d’album décidée par le catalogue musical (E2, lot 1)
 
 - L’association d’un album local à une édition utilise le groupe calculé par le composant de catalogue musical choisi, au lieu de la règle du noyau (même album, même artiste). Sans composant actif et choisi, elle est refusée avec un message clair ; aucune règle de remplacement n’est utilisée.

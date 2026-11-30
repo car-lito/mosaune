@@ -1,6 +1,6 @@
 # Roadmap active
 
-Mise à jour : 29 novembre 2026, base 0.0.93. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
+Mise à jour : 29 novembre 2026, base 0.0.94. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
 
 Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coche qu’avec code, documentation et preuve adaptée ; un changement de dossiers ou un pourcentage ne suffit pas.
 
@@ -15,6 +15,7 @@ Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coc
 - [ ] **E2 — Services médias restants.** Auditer profils, recherche/découverte, associations, playlists, commandes et orchestration. Déplacer les règles métier et garder seulement les primitives communes dans le noyau. Les contrats profils/association/images existent déjà ; éviter de recommencer ces extractions. Fini avec un remplacement réel, absence de repli caché et tests de retrait pendant une opération.
   - [x] Audit initial : [E2-AUDIT](architecture/E2-AUDIT.md). Classement des playlists corrigé (règle « fichiers musicaux uniquement » encore dans le noyau).
   - [x] 0.0.93 : association d’album musical rattachée au composant de catalogue musical choisi, refusée sans lui ; clé vide = fichier seul ; changement de composant, droits et révisions vérifiés avant écriture (`album_association_test.go`).
+  - [x] 0.0.94 : droits relus dans la base au moment d’écrire ; données ayant servi au regroupement (métadonnées, fichiers visibles) revérifiées, toute différence annule l’association.
   - [ ] Lots suivants de l’audit : rattachement des œuvres dans la découverte, règles médias de la file de métadonnées, règle musicale des playlists, liste figée des profils.
 - [ ] **E3 — Distribution indépendante.** Achever les adaptateurs fournisseurs et connecteurs comme capacités distribuables, ou formaliser précisément les primitives hôtes nécessaires. Étendre confiance des éditeurs, autorisations, quotas/budgets globaux, stockage privé et migrations sans permettre le chargement natif arbitraire. Fini avec un paquet externe crédible utilisant son format/sa source sans modification du noyau.
   - [ ] Critère obligatoire (reporté d’E1) : installer un second fournisseur par paquet, enregistrer ses réglages, le mettre à jour puis restaurer sa version précédente, sans perte de clé ni modification des réglages d’un autre fournisseur. L’installateur actuel (`provider_packages`, ligne unique `tmdb`) doit devenir générique pour cela.
