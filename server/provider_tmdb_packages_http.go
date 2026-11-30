@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/resources"
 	"net/http"
@@ -55,19 +54,15 @@ func (c *catalog) tmdbPackageCompatibilityRoutes(mux *secureMux) {
 }
 
 func (p *tmdbProvider) parseProviderPackage(raw []byte) (packageformat.Package, error) {
-	return packageformat.Parse(raw, p.packageKey(), version)
+	pack, _, err := p.packageHost().parse(raw)
+	return pack, err
 }
 func (p *tmdbProvider) packageSigner() string          { return "Clé de développement Mosaune" }
 func (p *tmdbProvider) repositoryPackageIDs() []string { return []string{tmdbConfigurationOwner} }
 func (p *tmdbProvider) rollbackPackage(ctx context.Context, current, previous string) error {
-	var raw []byte
-	var checksum string
-	if err := p.db.QueryRowContext(ctx, "SELECT previous,previous_checksum FROM provider_packages WHERE id='tmdb'").Scan(&raw, &checksum); err != nil || len(raw) == 0 || checksum != previous {
-		return errors.New("Version précédente absente ou modifiée.")
-	}
-	pack, err := p.parseProviderPackage(raw)
+	pack, err := p.packageHost().previousPackage(ctx, previous)
 	if err != nil {
-		return errProviderRollbackCorrupt
+		return err
 	}
 	return p.installPackage(ctx, pack, current, true)
 }

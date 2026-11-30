@@ -1,5 +1,16 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Installateur générique des paquets — 0.0.103
+
+`providerPackageHost` (`server/provider_package_host.go`) fournit à tout adaptateur la gestion de ses paquets signés :
+- une ligne `provider_packages` par fournisseur, avec la version précédente ;
+- la vérification de la signature selon une liste explicite de clés de confiance (`trustedKey`). Par défaut, seule la clé officielle est reconnue ; ajouter un dépôt n’ajoute aucune clé ;
+- les règles communes `packageformat.ValidateCommon`, puis le profil de l’adaptateur (`packageformat.Validator`, nommé par `adapter`) ;
+- un test de démarrage `system.health.v1` qui doit renvoyer la version du module **et** l’identité du fournisseur ;
+- l’enregistrement atomique du registre, des réglages (sous l’identité du module) et des autorisations. Une mise à jour n’accorde jamais un accès refusé.
+
+`install` refait les contrôles d’état au moment de la mutation et démarre le candidat avant toute écriture. `uninstall` accepte un traitement complémentaire dans la même transaction, par exemple pour conserver des réglages encore utilisés. L’adaptateur garde seulement son identité, son profil et la gestion de son moteur.
+
 ## Références d’images — 0.0.84
 
 Un adaptateur approuvé peut implémenter `ImageReferenceProvider.ImageReferenceKinds(ref string) []string` pour exposer ses images par `GET /api/v1/metadata/images/{provider}?ref=…`. Cette méthode doit être pure, rapide et sans entrée/sortie : elle valide une référence opaque et renvoie ses types de médias autorisés. Une liste vide refuse la référence. Elle ne télécharge rien ; `Artwork` reste responsable de l’obtention des octets via les transports autorisés et bornés du fournisseur.

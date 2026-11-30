@@ -1,6 +1,6 @@
 # Roadmap active
 
-Mise à jour : 30 novembre 2026, base 0.0.102. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
+Mise à jour : 30 novembre 2026, base 0.0.103. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
 
 Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coche qu’avec code, documentation et preuve adaptée ; un changement de dossiers ou un pourcentage ne suffit pas.
 
@@ -26,6 +26,7 @@ Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coc
   - Clos avec la 0.0.102 (revue validée, CI verte) : tous les lots de l’audit sont livrés. Les services Musique n’ont plus de règle métier dans le noyau ; leur raccordement à la famille (routes `/music/…`) relève d’E4/E5. Voir le relevé de l’audit.
 - [ ] **E3 — Distribution indépendante.** Achever les adaptateurs fournisseurs et connecteurs comme capacités distribuables, ou formaliser précisément les primitives hôtes nécessaires. Étendre confiance des éditeurs, autorisations, quotas/budgets globaux, stockage privé et migrations sans permettre le chargement natif arbitraire. Fini avec un paquet externe crédible utilisant son format/sa source sans modification du noyau.
   - [x] Audit préparatoire : [E3-AUDIT](architecture/E3-AUDIT.md) (existant, écarts, sept lots proposés, décisions du propriétaire à prendre).
+  - [x] 0.0.103 (lot 1) : installateur générique des paquets fournisseurs (`provider_package_host.go`), clés de confiance explicites (officielle seule par défaut), TMDB branché dessus ; second fournisseur WASM signé installé, configuré, mis à jour, restauré et retiré sans toucher TMDB. Son adaptateur reste un code de test jusqu’au lot 2.
   - [ ] Critère obligatoire (reporté d’E1) : installer un second fournisseur par paquet, enregistrer ses réglages, le mettre à jour puis restaurer sa version précédente, sans perte de clé ni modification des réglages d’un autre fournisseur. L’installateur actuel (`provider_packages`, ligne unique `tmdb`) doit devenir générique pour cela.
 - [ ] **E4 — Familles complètes.** Contraintes de versions inter-familles, changements de composition, dépendances partagées, éléments remplaçables/cumulables, installation partielle et récupération après échec. Retrait = nettoyage privé sûr, pas suppression des données partagées d’une autre famille.
 - [ ] **E5 — Contributions UI complètes.** Relier les contrats de pages, menus, recherche et formulaires aux familles complètes ; généraliser langues/traductions et compositions nécessaires. Documenter ce qui peut être étendu et fournir des exemples sans JavaScript communautaire arbitraire.

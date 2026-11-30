@@ -53,6 +53,8 @@ try {
     wasm('runtime/testdata/probe.wasm', './runtime/testdata/probe');
     // Version 1 recognizer fixture for compatibility tests (never shipped).
     wasm('capabilities/recognition/v1/testdata/legacy.wasm', './capabilities/recognition/v1/testdata/legacy');
+    // E3 demonstration provider, two releases for update and rollback tests.
+    for (const release of ['1.0.0', '1.1.0']) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w -X main.buildVersion=${release}`, '-o', `examples/provider/module-${release}.wasm`, './examples/provider/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
     run(process.execPath, ['node_modules/svelte-check/bin/svelte-check', '--tsconfig', './tsconfig.json']);
     const tests = readdirSync(join(root, 'web/src')).filter(name => name.endsWith('.test.mjs')).sort().map(name => `web/src/${name}`);
     run(process.execPath, ['--test', ...tests]);

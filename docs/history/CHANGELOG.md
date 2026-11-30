@@ -1,3 +1,13 @@
+## 0.0.103 — installateur générique des paquets fournisseurs (E3, lot 1)
+
+- E2 est clos. L’audit E3 publié (`docs/architecture/E3-AUDIT.md`) contient les décisions du propriétaire : clé officielle seule par défaut, MusicBrainz vers l’adaptateur générique, connecteurs dans E3, source de démonstration fictive locale.
+- **Installateur générique** (`server/provider_package_host.go`) : un paquet et sa version précédente par fournisseur, signature vérifiée avec les clés de confiance, règles communes du format puis profil propre à l’adaptateur, test de démarrage lié à l’identité du fournisseur. Le registre, les réglages (enregistrés sous l’identité du module) et les autorisations sont écrits dans une même transaction. Restauration et retrait sont inclus.
+- `packageformat` : `ValidateCommon`, `ParseSigned` (liste de clés, aucune clé = aucune confiance) et `CreateWith`. Le format TMDB est inchangé.
+- TMDB utilise cet installateur ; son comportement est inchangé.
+- Module WASM de démonstration (`extension-kit/examples/provider`), compilé en deux versions par `project.mjs check`.
+- Tests : second fournisseur installé par les routes normales (aperçu, installation, réglages, mise à jour, restauration, test de démarrage refusé, retrait), clé conservée, TMDB intact, clé non reconnue refusée.
+- **Limite :** l’adaptateur du second fournisseur est encore du code de test ; l’indépendance complète demande le lot 2. Non essayé dans le navigateur.
+
 ## 0.0.102 — l’association d’album respecte la reconnaissance (E2, lot 6)
 
 - Correction de la 0.0.101 : l’association manuelle d’un morceau à un album contournait les décisions des modules. Elle acceptait un fichier `local` ou sans décision.

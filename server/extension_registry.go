@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/registry"
 )
@@ -116,27 +115,22 @@ func setRegisteredProviderWanted(ctx context.Context, tx *sql.Tx, wanted bool) e
 	return registryWanted(ctx, store, s, "mosaune.tmdb-search", wanted)
 }
 func removeRegisteredProvider(ctx context.Context, tx *sql.Tx) error {
+	return removeRegisteredModule(ctx, tx, "mosaune.tmdb-search")
+}
+
+// removeRegisteredModule removes a provider module from the shared registry.
+func removeRegisteredModule(ctx context.Context, tx *sql.Tx, id string) error {
 	store := registry.SQLStore{DB: tx}
 	s, err := store.Load(ctx)
 	if err != nil {
 		return err
 	}
-	if _, ok := registryEntryFor(s, "mosaune.tmdb-search"); !ok {
+	if _, ok := registryEntryFor(s, id); !ok {
 		return nil
 	}
-	_, err = store.Commit(ctx, s.Revision, registry.Change{Operation: "remove", ID: "mosaune.tmdb-search"})
+	_, err = store.Commit(ctx, s.Revision, registry.Change{Operation: "remove", ID: id})
 	return err
 }
 func (p *tmdbProvider) registeredPackage(ctx context.Context, pack packageformat.Package) (registry.Entry, int64, error) {
-	s, err := (registry.SQLStore{DB: p.db}).Load(ctx)
-	if err != nil {
-		return registry.Entry{}, 0, err
-	}
-	entry, ok := registryEntryFor(s, pack.Manifest.Descriptor.ID)
-	a, _ := json.Marshal(entry.Descriptor)
-	b, _ := json.Marshal(pack.Manifest.Descriptor)
-	if !ok || entry.CodeSHA256 != pack.Manifest.CodeSHA256 || string(a) != string(b) {
-		return registry.Entry{}, s.Revision, errors.New("Enregistrement de l’extension absent ou incohérent. Réinstallez une version vérifiée du paquet.")
-	}
-	return entry, s.Revision, nil
+	return p.packageHost().registered(ctx, pack)
 }

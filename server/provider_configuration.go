@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"mosaune/extensionkit/configuration"
@@ -79,28 +78,29 @@ func (c *catalog) putProviderCredential(ctx context.Context, p MetadataProvider,
 	return binding.write(ctx, patch)
 }
 
-func installedProviderPackage(ctx context.Context, db configuration.Connection, id string, key ed25519.PublicKey) (packageformat.Package, error) {
+func installedProviderPackage(ctx context.Context, db configuration.Connection, id string, parse func([]byte) (packageformat.Package, error)) (packageformat.Package, error) {
 	var raw []byte
 	if err := db.QueryRowContext(ctx, "SELECT archive FROM provider_packages WHERE id=?", id).Scan(&raw); err != nil {
 		return packageformat.Package{}, err
 	}
-	return packageformat.Parse(raw, key, version)
+	return parse(raw)
 }
 
 func (p *tmdbProvider) ConfigurationOwner() string { return tmdbConfigurationOwner }
 
 func (p *tmdbProvider) Configuration(ctx context.Context) (configurationBinding, error) {
-	return providerPackageConfiguration(ctx, p.db, p.Info().ID, p.ConfigurationOwner(), p.packageKey())
+	return providerPackageConfiguration(ctx, p.db, p.Info().ID, p.ConfigurationOwner(), p.parseProviderPackage)
 }
 
-func providerPackageConfiguration(ctx context.Context, db *sql.DB, providerID, owner string, key ed25519.PublicKey) (configurationBinding, error) {
+// The signed package is read with the adapter's own trust and profile (parse).
+func providerPackageConfiguration(ctx context.Context, db *sql.DB, providerID, owner string, parse func([]byte) (packageformat.Package, error)) (configurationBinding, error) {
 	// The signed schema and public settings must come from one database snapshot.
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return configurationBinding{}, err
 	}
 	defer tx.Rollback()
-	pack, err := installedProviderPackage(ctx, tx, providerID, key)
+	pack, err := installedProviderPackage(ctx, tx, providerID, parse)
 	if err != nil {
 		return configurationBinding{}, err
 	}

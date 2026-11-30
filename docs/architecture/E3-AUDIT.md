@@ -56,12 +56,26 @@ Ce document relève l’existant et propose un découpage. Les lots sont des pro
 
 Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et ne dépend d’aucune décision ouverte, à condition de garder la clé actuelle comme seule clé de confiance par défaut.
 
-## Décisions à prendre **(propriétaire)**
+## Avancement
 
-- **Modèle de confiance :** qui signe les paquets externes ? Clés ajoutées par l’administrateur, liste fournie avec Mosaune, ou paquets non signés limités à certains rôles ? Sans décision, le lot 1 garde la clé officielle et accepte des clés supplémentaires uniquement dans les tests.
-- **MusicBrainz :** le garder comme adaptateur hôte approuvé et documenté, ou le porter vers l’adaptateur générique dans E3 ?
-- **Fournisseur externe de démonstration :** un service fictif servi localement dans les tests, ou une vraie source publique ? Une vraie source impose de vérifier ses conditions d’utilisation avant toute publication.
-- **Connecteurs :** inclure le lot 4 dans E3, ou le reporter à D4 (acquisition au-delà de la vidéo) ?
+- **Lot 1 — installateur générique (0.0.103).** `server/provider_package_host.go` gère, sans nommer de fournisseur :
+  - un paquet et sa version précédente par fournisseur ;
+  - la signature, vérifiée avec la liste des clés de confiance (par défaut, la seule clé officielle) ;
+  - les règles communes du format (`packageformat.ValidateCommon`), puis le profil propre à l’adaptateur (`Validator`) ;
+  - le test de démarrage lié à l’identité du fournisseur ;
+  - le registre, les réglages enregistrés sous l’identité du module, les autorisations, la restauration et le retrait.
+  
+  TMDB passe par cet installateur, avec son profil `tmdb.v1` et son retrait qui conserve les réglages encore utilisés par son adaptateur. Preuve (`provider_package_host_test.go`) : un second fournisseur, vrai module WASM signé, passe par les routes normales (aperçu, installation, réglages, mise à jour, restauration, échec du test de démarrage, retrait). Sa clé est conservée et TMDB n’est pas touché. Une clé non reconnue est refusée.
+  
+  **Limite :** l’adaptateur de ce second fournisseur est encore un code de test. L’indépendance sera prouvée seulement avec le lot 2.
+
+## Décisions du propriétaire (30 novembre 2026)
+
+- **Confiance :** la clé officielle reste la seule clé reconnue par défaut. L’ajout de clés communautaires par l’administrateur sera conçu plus tard. Ajouter un dépôt GitHub ne donne jamais de confiance automatique.
+- **MusicBrainz :** il doit passer par l’adaptateur générique (lot 2). Garder ses règles dans le noyau ne doit pas devenir une exception permanente.
+- **Fournisseur de démonstration :** une source fictive locale suffit, mais avec un véritable paquet WASM installé par le parcours normal.
+- **Connecteurs :** le lot 4 reste dans E3. D4 concerne les téléchargements d’autres médias, pas le découpage de Radarr/Sonarr.
+- **Validation :** l’installateur seul (lot 1) ne prouve pas l’indépendance d’un second fournisseur. La preuve complète exige aussi l’adaptateur générique (lot 2), sans code propre à ce fournisseur dans le serveur.
 
 ## Hors E3
 

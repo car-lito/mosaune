@@ -63,9 +63,36 @@ func Compare(a, b string) int {
 	return 0
 }
 func Hash(raw []byte) string { s := sha256.Sum256(raw); return hex.EncodeToString(s[:]) }
+
+// Validator applies the rules of one host adapter profile (Manifest.Adapter)
+// after the common checks. It may only narrow what the format accepts.
+type Validator func(Manifest, string) error
+
+var errIncompatible = errors.New("Paquet fournisseur incompatible avec cette version de Mosaune.")
+
+// ValidateCommon holds the checks shared by every signed provider package:
+// schema, versions, names, module descriptor, settings, declared transport
+// and code digest. Adapter-specific rules belong to a Validator.
+func (m Manifest) ValidateCommon(core string) error {
+	if m.Schema != 1 || !semver.MatchString(core) || !semver.MatchString(m.MinCore) || Compare(m.MinCore, core) > 0 || m.Name == "" || len(m.Name) > 80 || m.Publisher == "" || len(m.Publisher) > 80 || len(m.Description) > 1000 || m.Adapter == "" || len(m.Adapter) > 64 || m.Descriptor.Validate() != nil || m.Settings.Validate() != nil {
+		return errIncompatible
+	}
+	if m.Transport != nil && m.Transport.Validate(m.Settings) != nil {
+		return errIncompatible
+	}
+	if len(m.CodeSHA256) != 64 {
+		return errIncompatible
+	}
+	if _, e := hex.DecodeString(m.CodeSHA256); e != nil {
+		return errIncompatible
+	}
+	return nil
+}
+
+// Validate applies the common checks and the TMDB pilot profile (tmdb.v1).
 func (m Manifest) Validate(core string) error {
-	invalid := errors.New("Paquet fournisseur incompatible avec cette version de Mosaune.")
-	if m.Schema != 1 || !semver.MatchString(core) || !semver.MatchString(m.MinCore) || Compare(m.MinCore, core) > 0 || m.Name == "" || len(m.Name) > 80 || m.Publisher != "Mosaune" || len(m.Description) > 1000 || m.Adapter != "tmdb.v1" || m.Descriptor.Validate() != nil || m.Settings.Validate() != nil {
+	invalid := errIncompatible
+	if m.ValidateCommon(core) != nil || m.Publisher != "Mosaune" || m.Adapter != "tmdb.v1" {
 		return invalid
 	}
 	// The first installed adapter is TMDB. Arbitrary domains, storage schemas and
@@ -135,14 +162,27 @@ func (m Manifest) Validate(core string) error {
 	return nil
 }
 func Parse(raw []byte, key ed25519.PublicKey, core string) (Package, error) {
+	p, _, err := ParseSigned(raw, []ed25519.PublicKey{key}, core, Manifest.Validate)
+	return p, err
+}
+
+// ParseSigned authenticates the manifest with one of the trusted keys (the
+// index of the key that verified is returned), then applies the common checks
+// and the adapter's Validator. No key, or an empty list, trusts nothing.
+func ParseSigned(raw []byte, keys []ed25519.PublicKey, core string, validate Validator) (Package, int, error) {
 	var p Package
-	fail := errors.New("Archive fournisseur invalide, altérée ou non signée par la clé Mosaune reconnue.")
-	if len(raw) > MaxArchive || len(key) != ed25519.PublicKeySize {
-		return p, fail
+	fail := errors.New("Archive fournisseur invalide, altérée ou non signée par une clé reconnue.")
+	if len(raw) > MaxArchive || len(keys) == 0 || validate == nil {
+		return p, -1, fail
+	}
+	for _, key := range keys {
+		if len(key) != ed25519.PublicKeySize {
+			return p, -1, fail
+		}
 	}
 	z, e := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if e != nil || len(z.File) != 3 {
-		return p, fail
+		return p, -1, fail
 	}
 	files := map[string][]byte{}
 	for _, f := range z.File {
@@ -155,47 +195,65 @@ func Parse(raw []byte, key ed25519.PublicKey, core string) (Package, error) {
 		case "signature.ed25519":
 			limit = ed25519.SignatureSize
 		default:
-			return p, fail
+			return p, -1, fail
 		}
 		if !f.Mode().IsRegular() || f.UncompressedSize64 > uint64(limit) || files[f.Name] != nil {
-			return p, fail
+			return p, -1, fail
 		}
 		reader, err := f.Open()
 		if err != nil {
-			return p, fail
+			return p, -1, fail
 		}
 		data, err := io.ReadAll(io.LimitReader(reader, int64(limit+1)))
 		reader.Close()
 		if err != nil || len(data) > limit {
-			return p, fail
+			return p, -1, fail
 		}
 		files[f.Name] = data
 	}
 	manifest := files["extension.json"]
 	// Authenticate bytes before parsing the manifest or compiling any Wasm.
-	if !ed25519.Verify(key, manifest, files["signature.ed25519"]) {
-		return p, fail
+	signer := -1
+	for i, key := range keys {
+		if ed25519.Verify(key, manifest, files["signature.ed25519"]) {
+			signer = i
+			break
+		}
+	}
+	if signer < 0 {
+		return p, -1, fail
 	}
 	if protocol.DecodeOne(manifest, &p.Manifest) != nil {
-		return p, fail
+		return p, -1, fail
 	}
-	if err := p.Manifest.Validate(core); err != nil {
-		return p, err
+	if err := p.Manifest.ValidateCommon(core); err != nil {
+		return p, -1, err
+	}
+	if err := validate(p.Manifest, core); err != nil {
+		return p, -1, err
 	}
 	p.Code = files["provider.wasm"]
 	if len(p.Code) < 8 || !bytes.Equal(p.Code[:8], []byte{0, 97, 115, 109, 1, 0, 0, 0}) || Hash(p.Code) != p.Manifest.CodeSHA256 {
-		return Package{}, fail
+		return Package{}, -1, fail
 	}
 	p.Checksum = Hash(append(append([]byte{}, manifest...), p.Code...))
 	p.Archive = raw
-	return p, nil
+	return p, signer, nil
 }
 func Create(m Manifest, code []byte, key ed25519.PrivateKey) ([]byte, error) {
-	if len(key) != ed25519.PrivateKeySize || len(code) > MaxCode {
+	return CreateWith(m, code, key, Manifest.Validate)
+}
+
+// CreateWith signs a package for another adapter profile.
+func CreateWith(m Manifest, code []byte, key ed25519.PrivateKey, validate Validator) ([]byte, error) {
+	if len(key) != ed25519.PrivateKeySize || len(code) > MaxCode || validate == nil {
 		return nil, errors.New("invalid key or code")
 	}
 	m.CodeSHA256 = Hash(code)
-	if err := m.Validate(m.MinCore); err != nil {
+	if err := m.ValidateCommon(m.MinCore); err != nil {
+		return nil, err
+	}
+	if err := validate(m, m.MinCore); err != nil {
 		return nil, err
 	}
 	raw, err := json.Marshal(m)

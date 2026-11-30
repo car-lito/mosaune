@@ -45,49 +45,29 @@ func (p *tmdbProvider) packageKey() ed25519.PublicKey {
 	}
 	return trustedProviderKey()
 }
+
+// packageHost: TMDB uses the generic installer with its pilot profile
+// (tmdb.v1); a test key, when set, replaces the official key.
+func (p *tmdbProvider) packageHost() providerPackageHost {
+	keys := officialProviderKeys
+	if p.extension.key != nil {
+		keys = func() []trustedKey { return []trustedKey{{Label: "Clé de test", Key: p.extension.key}} }
+	}
+	return providerPackageHost{db: p.db, provider: "tmdb", validate: packageformat.Manifest.Validate, keys: keys}
+}
 func (p *tmdbProvider) installedPackage(ctx context.Context) (packageformat.Package, error) {
-	if p.db == nil {
-		return packageformat.Package{}, sql.ErrNoRows
-	}
-	var raw []byte
-	err := p.db.QueryRowContext(ctx, `SELECT archive FROM provider_packages WHERE id='tmdb'`).Scan(&raw)
-	if err != nil {
-		return packageformat.Package{}, err
-	}
-	return packageformat.Parse(raw, p.packageKey(), version)
+	return p.packageHost().installed(ctx)
 }
 func (p *tmdbProvider) packageState(ctx context.Context) (providerPackageState, error) {
-	state := providerPackageState{Runtime: p.extensionStatus()}
-	current, err := p.installedPackage(ctx)
-	if err == sql.ErrNoRows {
-		return state, nil
-	}
-	if err != nil {
-		return state, err
-	}
-	state.Package = &current
-	entry, revision, registeredErr := p.registeredPackage(ctx, current)
-	if registeredErr != nil {
-		state.RegistrationWarning = "L’enregistrement de ce paquet doit être réparé avant son démarrage. Installez une version vérifiée plus récente."
-	} else {
-		deps := append([]string{}, entry.Descriptor.Dependencies...)
-		state.Registration = &providerRegistration{Revision: revision, Wanted: entry.Enabled, Dependencies: deps, Choices: entry.Choices}
-	}
-	var raw []byte
-	err = p.db.QueryRowContext(ctx, `SELECT previous,previous_checksum FROM provider_packages WHERE id='tmdb'`).Scan(&raw, &state.PreviousChecksum)
-	if err != nil {
-		return state, err
-	}
-	if len(raw) > 0 {
-		previous, e := packageformat.Parse(raw, p.packageKey(), version)
-		if e != nil {
-			return state, e
-		}
-		state.PreviousVersion = previous.Manifest.Descriptor.Version
-	}
-	return state, nil
+	return p.packageHost().state(ctx, p.extensionStatus())
 }
 func prepareProviderEngine(ctx context.Context, d protocol.Descriptor, code []byte, health bool, savedChoices ...map[string]string) (*runtime.Engine, error) {
+	return prepareProviderEngineFor(ctx, "tmdb", d, code, health, savedChoices...)
+}
+
+// prepareProviderEngineFor loads a provider module; its health check must
+// report the module version and the provider identity it is installed for.
+func prepareProviderEngineFor(ctx context.Context, provider string, d protocol.Descriptor, code []byte, health bool, savedChoices ...map[string]string) (*runtime.Engine, error) {
 	limits := runtime.DefaultLimits()
 	limits.Modules = 1
 	limits.Timeout = 15 * time.Second
@@ -113,7 +93,7 @@ func prepareProviderEngine(ctx context.Context, d protocol.Descriptor, code []by
 				Version  string `json:"version"`
 				Provider string `json:"provider"`
 			}
-			if result.Response.Error != nil || protocol.DecodeOne(result.Response.Result, &reply) != nil || reply.Version != d.Version || reply.Provider != "tmdb" {
+			if result.Response.Error != nil || protocol.DecodeOne(result.Response.Result, &reply) != nil || reply.Version != d.Version || reply.Provider != provider {
 				err = errors.New("test de démarrage du fournisseur non concluant")
 			}
 		}
@@ -158,24 +138,8 @@ func (p *tmdbProvider) installPackage(ctx context.Context, pack packageformat.Pa
 	if p.extension.blocked != nil && p.extension.blocked() {
 		return errors.New("Quittez le mode de secours pour installer ou restaurer un module.")
 	}
-	current, err := p.installedPackage(ctx)
-	exists := err == nil
-	if err != nil && err != sql.ErrNoRows {
-		return err
-	}
-	if current.Checksum != expected {
-		return errors.New("L’installation a changé. Vérifiez de nouveau le paquet.")
-	}
-	if exists && !rollback && packageformat.Compare(pack.Manifest.Descriptor.Version, current.Manifest.Descriptor.Version) <= 0 {
-		return errors.New("La mise à jour doit avoir une version supérieure.")
-	}
-	if rollback {
-		var checksum string
-		if err = p.db.QueryRowContext(ctx, `SELECT previous_checksum FROM provider_packages WHERE id='tmdb'`).Scan(&checksum); err != nil || checksum != pack.Checksum {
-			return errors.New("Version précédente modifiée ou absente.")
-		}
-	}
-	candidate, err := prepareProviderEngine(ctx, pack.Manifest.Descriptor, pack.Code, true)
+	// The pilot format requires exactly tmdb.api.v1/get for both engines.
+	candidate, enabled, err := p.packageHost().install(ctx, pack, expected, rollback, func(exists bool) bool { return exists && p.extension.enabled })
 	if err != nil {
 		return err
 	}
@@ -185,33 +149,6 @@ func (p *tmdbProvider) installPackage(ctx context.Context, pack packageformat.Pa
 			_ = candidate.Close()
 		}
 	}()
-	enabled := exists && p.extension.enabled
-	tx, err := p.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO provider_packages(id,archive,checksum,previous,previous_checksum) VALUES('tmdb',?,?,?,?) ON CONFLICT(id) DO UPDATE SET archive=excluded.archive,checksum=excluded.checksum,previous=excluded.previous,previous_checksum=excluded.previous_checksum`, pack.Archive, pack.Checksum, current.Archive, current.Checksum)
-	if err == nil {
-		_, err = tx.ExecContext(ctx, `INSERT INTO provider_runtime(id,enabled) VALUES('tmdb',?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled`, enabled)
-	}
-	if err == nil {
-		err = registerProviderPackage(ctx, tx, pack, enabled, rollback)
-	}
-	if err == nil {
-		err = registerProviderSettings(ctx, configuration.SQLStore{DB: tx}, pack.Manifest.Settings)
-	}
-	if err == nil {
-		// The pilot format requires exactly tmdb.api.v1/get for both engines.
-		// Registration preserves an earlier denial, never grants on update.
-		err = (authorization.SQLStore{DB: tx}).Register(ctx, pack.Manifest.Descriptor)
-	}
-	if err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
 	if p.extension.engine != nil {
 		_ = p.extension.engine.Close()
 		p.extension.engine = nil
@@ -230,34 +167,19 @@ func (p *tmdbProvider) removePackage(ctx context.Context, checksum string) error
 	// to the shared host settings/catalogue and must not be deleted.
 	p.extension.mu.Lock()
 	defer p.extension.mu.Unlock()
-	tx, err := p.db.BeginTx(ctx, nil)
+	err := p.packageHost().uninstall(ctx, checksum, func(tx *sql.Tx) error {
+		// Also when the stored archive could not be read any more.
+		if err := removeRegisteredProvider(ctx, tx); err != nil {
+			return err
+		}
+		// The host connection adapter still consumes these settings. Preserve consent
+		// and credentials until that remaining consumer has itself been extracted.
+		if err := registerProviderSettings(ctx, configuration.SQLStore{DB: tx}, bundled.Settings()); err != nil {
+			return err
+		}
+		return (authorization.SQLStore{DB: tx}).Register(ctx, bundled.Descriptor())
+	})
 	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `DELETE FROM provider_packages WHERE id='tmdb' AND checksum=?`, checksum)
-	if err != nil {
-		return err
-	}
-	n, _ := result.RowsAffected()
-	if n != 1 {
-		return errors.New("Paquet absent ou modifié. Actualisez la liste.")
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE provider_runtime SET enabled=0 WHERE id='tmdb'`); err != nil {
-		return err
-	}
-	if err = removeRegisteredProvider(ctx, tx); err != nil {
-		return err
-	}
-	// The host connection adapter still consumes these settings. Preserve consent
-	// and credentials until that remaining consumer has itself been extracted.
-	if err = registerProviderSettings(ctx, configuration.SQLStore{DB: tx}, bundled.Settings()); err != nil {
-		return err
-	}
-	if err = (authorization.SQLStore{DB: tx}).Register(ctx, bundled.Descriptor()); err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
 		return err
 	}
 	p.extension.installed = false
