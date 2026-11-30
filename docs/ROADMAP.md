@@ -1,6 +1,6 @@
 # Roadmap active
 
-Mise à jour : 30 novembre 2026, base 0.0.101. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
+Mise à jour : 30 novembre 2026, base 0.0.102. Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
 
 Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coche qu’avec code, documentation et preuve adaptée ; un changement de dossiers ou un pourcentage ne suffit pas.
 
@@ -22,6 +22,7 @@ Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coc
   - [x] 0.0.99 : œuvres des profils regroupées selon les types déclarés par les familles ; relevé des listes encore figées dans l’audit.
   - [x] 0.0.100 : `videoKind` supprimé (demandes : connecteurs déclarés, règle des saisons laissée au composant ; affiches : `module.Posters`).
   - [x] 0.0.101 : les trois règles Séries (épisode → série, titre cherché, plusieurs épisodes) sont déclarées par le module de reconnaissance via le contrat versionné [`media.recognition.v2`](../extension-kit/capabilities/recognition/v2/README.md) ; `server/family_rules.go` supprimé. Un module v1 ne déclare rien : ses fichiers attendent une nouvelle analyse au lieu d’une règle implicite. Migration 53 des reconnaisseurs fournis intacts, décisions complétées par nom, conservées après enrichissement.
+  - [x] 0.0.102 : l’association d’album respecte aussi ces décisions (chaque fichier du groupe, décision revérifiée à l’écriture) ; aucun lien manuel n’y échappe.
   - [ ] Clôture d’E2 à confirmer par la revue : tous les lots de l’audit sont livrés. Les services Musique n’ont plus de règle métier dans le noyau ; leur raccordement à la famille (routes `/music/…`) relève d’E4/E5. Voir le relevé de l’audit.
 - [ ] **E3 — Distribution indépendante.** Achever les adaptateurs fournisseurs et connecteurs comme capacités distribuables, ou formaliser précisément les primitives hôtes nécessaires. Étendre confiance des éditeurs, autorisations, quotas/budgets globaux, stockage privé et migrations sans permettre le chargement natif arbitraire. Fini avec un paquet externe crédible utilisant son format/sa source sans modification du noyau.
   - [ ] Critère obligatoire (reporté d’E1) : installer un second fournisseur par paquet, enregistrer ses réglages, le mettre à jour puis restaurer sa version précédente, sans perte de clé ni modification des réglages d’un autre fournisseur. L’installateur actuel (`provider_packages`, ligne unique `tmdb`) doit devenir générique pour cela.

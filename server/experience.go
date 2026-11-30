@@ -276,7 +276,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		switch {
 		case errors.Is(err, errAlbumGroupUnavailable):
 			problem(w, 409, err.Error())
-		case errors.Is(err, errAlbumFilesChanged):
+		case errors.Is(err, errAlbumFilesChanged), errors.Is(err, errRecognitionLocal), errors.Is(err, errRecognitionUndeclared):
 			problem(w, 409, err.Error())
 		case errors.Is(err, errAlbumRightsChanged):
 			problem(w, 403, err.Error())

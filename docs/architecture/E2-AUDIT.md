@@ -89,6 +89,7 @@ Une clé de groupe vide signifie « fichier individuel » : seul le fichier choi
   - au démarrage, les fiches sans décision sont relues par leur nom ; un module désactivé pendant la relecture n’écrit rien ;
   - une écriture fondée sur une décision qui a changé est refusée.
 - **Paquets :** reconnaisseurs fournis en 0.2.0. La migration 53 met à jour seulement une copie fournie intacte en 0.1.0. Elle ne recrée pas un module retiré, ne remplace pas un module importé et ne modifie aucune ancienne archive.
+- **Association d’album (0.0.102) :** c’est aussi une identification manuelle, sans exception. Chaque fichier du groupe doit l’autoriser et sa décision est revérifiée dans la transaction d’écriture ; un seul refus annule tout (`album_recognition_test.go`).
 - **Preuves** (`recognition_decisions_test.go`) : règles Séries de bout en bout ; ancien module v1 ; remplacement par v2 puis retour au v1 ; décision périmée refusée ; migration ; désactivation pendant la relecture.
 
 ## Règles et listes encore figées après les lots 1–5

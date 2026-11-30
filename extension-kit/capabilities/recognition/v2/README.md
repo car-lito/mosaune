@@ -20,6 +20,8 @@ Pour un fichier accepté, deux champs sont **obligatoires** :
 
 Un fichier refusé (`accepted:false`) ne porte ni `work` ni `identification`.
 
+**Tout lien manuel compte comme une identification**, sans exception : choix d’une fiche, identité confirmée par un service de téléchargement, association d’un morceau à un album (depuis la 0.0.102). L’association d’album vérifie la décision de chaque fichier du groupe. Un seul fichier `local` ou sans décision fait refuser toute l’opération, et rien n’est enregistré. La décision lue doit aussi être encore celle qui est stockée au moment de l’écriture.
+
 ## Compatibilité avec la v1
 
 - Un module v1 reste accepté, mais il **ne déclare rien**. Les champs absents ne valent pas « œuvre entière ». Ses fichiers ne sont ni cherchés ni identifiables, et ne créent pas de nouvelle œuvre. Ils sont comptés « à réanalyser » dans le suivi des fiches, avec une explication. Les œuvres déjà connues restent affichées, sans modification.

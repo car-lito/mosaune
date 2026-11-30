@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	catalogue "mosaune/extensionkit/capabilities/catalogue/v1"
 )
@@ -82,6 +83,12 @@ func (c *catalog) associateAlbumGroup(ctx context.Context, items []media, mediaI
 			if !edit {
 				continue
 			}
+			// An album association is a manual identification: each linked
+			// file's recognition module must allow it, and the decision read
+			// must still be the stored one (no exception for albums).
+			if err := sameIdentifiableDecision(ctx, tx, item); err != nil {
+				return err
+			}
 			// The file must still be the one that was grouped.
 			result, err := tx.ExecContext(ctx, `INSERT INTO album_links(media_id,work_id,revision) SELECT id,?,revision FROM media WHERE id=? AND revision=? ON CONFLICT(media_id) DO UPDATE SET work_id=excluded.work_id,revision=excluded.revision`, workID, item.ID, item.Revision)
 			if err != nil {
@@ -103,6 +110,29 @@ func (c *catalog) associateAlbumGroup(ctx context.Context, items []media, mediaI
 		return 0, err
 	}
 	return linked, nil
+}
+
+// sameIdentifiableDecision refuses a file whose module declared "local" or
+// nothing (errRecognitionLocal / errRecognitionUndeclared), then checks inside
+// the write transaction that its stored decision is the one that was read.
+func sameIdentifiableDecision(ctx context.Context, tx *sql.Tx, item media) error {
+	md := Metadata{}
+	if item.Metadata != nil {
+		md = *item.Metadata
+	}
+	if err := identifiable(md); err != nil {
+		return fmt.Errorf("Association impossible, rien n’a été enregistré. %w", err)
+	}
+	read, _ := json.Marshal(md.Recognition) // not nil: identifiable refused it
+	var stored string
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(json_extract(d.data,'$.recognition'),'') FROM metadata d JOIN media m ON m.id=d.media_id AND d.revision=m.revision WHERE m.id=?`, item.ID).Scan(&stored)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if stored != string(read) {
+		return errAlbumFilesChanged
+	}
+	return nil
 }
 
 // currentRights returns ctx with the viewer's account as stored now. The

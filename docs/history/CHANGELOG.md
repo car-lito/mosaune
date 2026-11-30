@@ -1,3 +1,11 @@
+## 0.0.102 — l’association d’album respecte la reconnaissance (E2, lot 6)
+
+- Correction de la 0.0.101 : l’association manuelle d’un morceau à un album contournait les décisions des modules. Elle acceptait un fichier `local` ou sans décision.
+- L’association est maintenant traitée comme une identification manuelle, sans exception. Chaque fichier du groupe doit l’autoriser ; un seul refus annule toute l’opération, sans association partielle.
+- La décision lue doit encore être celle qui est stockée au moment de l’écriture.
+- Tests : reproduction de la revue par la vraie route HTTP (`local` et absence de décision), membre du groupe refusé, décision modifiée entre lecture et écriture, association autorisée toujours possible.
+- Non essayé dans le navigateur.
+
 ## 0.0.101 — règles des séries déclarées par le module de reconnaissance (E2, lot 6)
 
 - Nouveau contrat versionné `media.recognition.v2` : pour chaque fichier accepté, le module déclare l’œuvre à identifier (`work.title`), si le fichier en est une partie (`work.part`) et qui peut l’identifier (`identification` : `automatic`, `manual` ou `local`).
