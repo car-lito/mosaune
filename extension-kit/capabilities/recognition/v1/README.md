@@ -1,3 +1,7 @@
+## Version 2 — 0.0.101
+
+Les nouveaux modules utilisent [media.recognition.v2](../v2/README.md), qui ajoute les décisions de la famille sur l’œuvre. Un module v1 reste accepté mais ne déclare rien : ses fichiers attendent une nouvelle analyse au lieu d’être identifiés selon une règle implicite.
+
 ## Imports externes — 0.0.31
 
 Le même contrat peut être fourni par un paquet local externe, installé et choisi explicitement pour un type de média. Mise à jour, restauration et retrait passent par le registre partagé. [Exemple contributeur](../../../examples/recognition/README.md) et [guide](../../../../docs/archive/versions/ESSAYER-LES-EXTENSIONS-031.md). Les reconnaisseurs externes ne peuvent demander ni service ni dépendance dans cette version. Le catalogue de familles reste fixe ; les écrans ne sont pas encore extraits.

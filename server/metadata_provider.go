@@ -146,6 +146,9 @@ type Metadata struct {
 	MatchState  string            `json:"matchState"`
 	Manual      bool              `json:"manual,omitempty"`
 	Origins     map[string]string `json:"origins,omitempty"`
+	// Decision of the file's recognition module (media.recognition.v2). Nil:
+	// no decision declared (version 1 module or record not yet re-recognized).
+	Recognition *workDecision `json:"recognition,omitempty"`
 }
 
 func supportsProvider(p MetadataProvider, kind string) bool {

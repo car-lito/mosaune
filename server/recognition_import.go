@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	recognition "mosaune/extensionkit/capabilities/recognition/v1"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/registry"
 	"net/http"
@@ -90,7 +89,8 @@ func validateRecognitionImport(p packageformat.Executable) (string, error) {
 	if len(m.Contributions) == 1 && m.Contributions[0].Role == "media.audio-tags.v1" {
 		return audioTagsImport(p)
 	}
-	if strings.HasPrefix(d.ID, "mosaune.") || len(m.Contributions) != 1 || m.Contributions[0].Role != recognition.Capability || !slices.Contains(recognitionKinds, m.Contributions[0].Target) || len(d.Capabilities) != 1 || d.Capabilities[0] != recognition.Capability || len(d.Services) != 0 || len(d.Dependencies) != 0 {
+	// Either contract version; the role must match the declared capability.
+	if strings.HasPrefix(d.ID, "mosaune.") || len(m.Contributions) != 1 || !recognitionCapability(m.Contributions[0].Role) || !slices.Contains(recognitionKinds, m.Contributions[0].Target) || len(d.Capabilities) != 1 || d.Capabilities[0] != m.Contributions[0].Role || len(d.Services) != 0 || len(d.Dependencies) != 0 {
 		return "", errors.New("Ce serveur accepte ici les reconnaisseurs films, séries ou musique, sans service ni dépendance. Les identifiants mosaune.* sont réservés.")
 	}
 	return m.Contributions[0].Target, nil

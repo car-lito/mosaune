@@ -2,7 +2,7 @@
 package main
 
 import (
-	recognition "mosaune/extensionkit/capabilities/recognition/v1"
+	recognition "mosaune/extensionkit/capabilities/recognition/v2"
 	"mosaune/extensionkit/modules/recognizer"
 	"mosaune/extensionkit/modules/video"
 )

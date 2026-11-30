@@ -7,8 +7,8 @@
   "module": {
     "id": "example.film-names",
     "version": "1.0.0",
-    "capabilities": ["media.recognition.v1"]
+    "capabilities": ["media.recognition.v2"]
   },
-  "contributions": [{"role": "media.recognition.v1", "target": "films"}],
+  "contributions": [{"role": "media.recognition.v2", "target": "films"}],
   "codeSha256": ""
 }

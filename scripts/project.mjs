@@ -51,6 +51,8 @@ try {
   if (mode !== 'build') {
     wasm('examples/demo/provider.wasm', './examples/demo/source');
     wasm('runtime/testdata/probe.wasm', './runtime/testdata/probe');
+    // Version 1 recognizer fixture for compatibility tests (never shipped).
+    wasm('capabilities/recognition/v1/testdata/legacy.wasm', './capabilities/recognition/v1/testdata/legacy');
     run(process.execPath, ['node_modules/svelte-check/bin/svelte-check', '--tsconfig', './tsconfig.json']);
     const tests = readdirSync(join(root, 'web/src')).filter(name => name.endsWith('.test.mjs')).sort().map(name => `web/src/${name}`);
     run(process.execPath, ['--test', ...tests]);

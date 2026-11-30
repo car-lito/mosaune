@@ -25,8 +25,10 @@ func (c *catalog) applyProvider(ctx context.Context, p MetadataProvider, secret 
 		return e
 	}
 	defer done()
-	if m.Metadata.EpisodeEnd > m.Metadata.Episode {
-		return errors.New("Cet épisode multiple garde sa fiche locale pour le moment.")
+	// The file's recognition module decides whether it may be identified;
+	// saveMetadata keeps that decision with the provider's record.
+	if err := identifiable(*m.Metadata); err != nil {
+		return err
 	}
 	md, err := p.Details(ctx, secret, MetadataSelection{Kind: m.Kind, ID: id, Season: m.Metadata.Season, Episode: m.Metadata.Episode})
 	if err != nil {
@@ -148,7 +150,11 @@ func metadataRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			return
 		}
 		if err = c.applyProvider(r.Context(), p, c.credential(r.Context(), p.Info().ID), m, input.ID, true); err != nil {
-			problem(w, 502, err.Error())
+			code := 502
+			if errors.Is(err, errRecognitionUndeclared) || errors.Is(err, errRecognitionLocal) {
+				code = 409
+			}
+			problem(w, code, err.Error())
 			return
 		}
 		w.WriteHeader(204)

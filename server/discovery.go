@@ -79,7 +79,11 @@ func (c *catalog) rememberWork(ctx context.Context, kind string, m Metadata, det
 		return "", errors.New("Œuvre invalide.")
 	}
 	id := workID(kind, m.Provider, m.ProviderID)
-	m = seriesWorkMetadata(kind, m)
+	// A file declared as a part of its work never lends it its own text.
+	m = workRecord(m)
+	if m.Title == "" {
+		return "", errors.New("Œuvre invalide.")
+	}
 	m.Season = 0
 	m.Episode = 0
 	m.EpisodeEnd = 0
@@ -172,7 +176,13 @@ func (c *catalog) localWorks(ctx context.Context, allowed func(string) bool) ([]
 		if ids[id] {
 			continue
 		}
-		if _, err = c.rememberWork(ctx, m.Kind, *m.Metadata, false); err != nil {
+		if m.Metadata.Recognition == nil {
+			// Without a declared decision the file's record cannot found a
+			// work; an existing work stays listed, unchanged.
+			if err = c.touchWork(ctx, id); err != nil {
+				return nil, err
+			}
+		} else if _, err = c.rememberWork(ctx, m.Kind, *m.Metadata, false); err != nil {
 			return nil, err
 		}
 		ids[id] = true

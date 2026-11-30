@@ -43,6 +43,8 @@ type metadataCounts struct {
 	Review    int    `json:"review"`
 	Pending   int    `json:"pending"`
 	Failed    int    `json:"failed"`
+	// Records whose recognition module declared no work decision yet.
+	Undeclared int `json:"undeclared"`
 }
 type metadataQueueStatus struct {
 	State     string               `json:"state"`
@@ -62,7 +64,11 @@ type metadataQueueError struct {
 }
 
 const metadataQueueJoin = ` FROM media m JOIN libraries l ON l.id=m.library_id LEFT JOIN metadata d ON d.media_id=m.id AND d.revision=m.revision LEFT JOIN metadata_failures f ON f.media_id=m.id AND f.revision=m.revision `
-const metadataPending = `m.available=1 AND COALESCE(json_extract(d.data,'$.providerId'),'')='' AND COALESCE(json_extract(d.data,'$.matchState'),'')<>'review'`
+
+// A stored record without a recognition decision waits for a new analysis;
+// it is neither pending nor an error.
+const metadataUndeclared = `d.data IS NOT NULL AND json_type(d.data,'$.recognition') IS NULL`
+const metadataPending = `m.available=1 AND COALESCE(json_extract(d.data,'$.providerId'),'')='' AND COALESCE(json_extract(d.data,'$.matchState'),'')<>'review' AND NOT (` + metadataUndeclared + `)`
 
 func (c *catalog) queueProviders(ctx context.Context, allowed func(string) bool) map[string]MetadataProvider {
 	providers := map[string]MetadataProvider{}
@@ -103,19 +109,20 @@ func (c *catalog) metadataStatus(ctx context.Context, allowed func(string) bool)
 	if err := c.db.QueryRowContext(ctx, `SELECT paused,retry_at,message,updated FROM metadata_queue_state WHERE id=1`).Scan(&s.Paused, &s.RetryAt, &s.Message, &s.Updated); err != nil {
 		return s, err
 	}
-	rows, err := c.db.QueryContext(ctx, `SELECT l.id,l.name,l.kind,COUNT(*),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')<>'' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND json_extract(d.data,'$.matchState')='review' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND COALESCE(json_extract(d.data,'$.matchState'),'')<>'review' AND COALESCE(f.attempts,0)>0 THEN 1 ELSE 0 END)`+metadataQueueJoin+`WHERE m.available=1 AND l.kind IN (SELECT value FROM json_each(?)) GROUP BY l.id ORDER BY l.name`, kindList(queuedKinds(allowed)))
+	rows, err := c.db.QueryContext(ctx, `SELECT l.id,l.name,l.kind,COUNT(*),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')<>'' THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND json_extract(d.data,'$.matchState')='review' THEN 1 ELSE 0 END),SUM(CASE WHEN `+metadataPending+` AND COALESCE(f.attempts,0)>0 THEN 1 ELSE 0 END),SUM(CASE WHEN COALESCE(json_extract(d.data,'$.providerId'),'')='' AND COALESCE(json_extract(d.data,'$.matchState'),'')<>'review' AND `+metadataUndeclared+` THEN 1 ELSE 0 END)`+metadataQueueJoin+`WHERE m.available=1 AND l.kind IN (SELECT value FROM json_each(?)) GROUP BY l.id ORDER BY l.name`, kindList(queuedKinds(allowed)))
 	if err != nil {
 		return s, err
 	}
-	pending, failed := 0, 0
+	pending, failed, undeclared := 0, 0, 0
 	for rows.Next() {
 		var v metadataCounts
 		var kind string
-		if err = rows.Scan(&v.LibraryID, &v.Name, &kind, &v.Total, &v.Matched, &v.Review, &v.Failed); err != nil {
+		if err = rows.Scan(&v.LibraryID, &v.Name, &kind, &v.Total, &v.Matched, &v.Review, &v.Failed, &v.Undeclared); err != nil {
 			break
 		}
 		if allowed(kind) {
-			v.Pending = v.Total - v.Matched - v.Review - v.Failed
+			v.Pending = v.Total - v.Matched - v.Review - v.Failed - v.Undeclared
+			undeclared += v.Undeclared
 			pending += v.Pending
 			failed += v.Failed
 			s.Libraries = append(s.Libraries, v)
@@ -160,6 +167,9 @@ func (c *catalog) metadataStatus(ctx context.Context, allowed func(string) bool)
 		s.Message = "Identification en pause. La fiche déjà commencée peut encore se terminer."
 	case s.Current != "":
 		s.State = "running"
+	case pending+failed == 0 && undeclared > 0:
+		s.State = "rescan"
+		s.Message = "Certaines fiches attendent une nouvelle analyse : leur module de reconnaissance n’a pas encore indiqué quelle œuvre identifier. Mettez à jour ou choisissez un module compatible, puis relancez l’analyse de la bibliothèque. Les fiches existantes sont conservées."
 	case pending+failed == 0:
 		s.State = "complete"
 		s.Message = "Identification terminée. Les correspondances incertaines restent à vérifier."
@@ -178,6 +188,9 @@ func (c *catalog) metadataStatus(ctx context.Context, allowed func(string) bool)
 	return s, nil
 }
 func (c *catalog) metadataWorker(ctx context.Context, allowed func(string) bool) {
+	// Records stored before their module declared work decisions are
+	// re-recognized once by name; failures leave them awaiting a new analysis.
+	c.completeRecognitionDecisions(ctx, allowed)
 	// Sequential work; the provider retains its own request pacing and cache.
 	for {
 		delay := c.metadataStep(ctx, allowed)
@@ -248,6 +261,15 @@ func (c *catalog) identifyQueued(ctx context.Context, m media, p MetadataProvide
 		return e
 	}
 	defer done()
+	review := func() error { m.Metadata.MatchState = "review"; return c.saveMetadata(ctx, m, *m.Metadata) }
+	switch identifiable(*m.Metadata) {
+	case errRecognitionUndeclared:
+		// No decision declared: keep the local record, never guess. It is
+		// counted as awaiting a new analysis, not as an error.
+		return c.saveMetadata(ctx, m, *m.Metadata)
+	case errRecognitionLocal:
+		return review()
+	}
 	// A path confirmed by an acquisition service supplies an identity directly.
 	// Never replace an existing association or a choice marked for review here.
 	var workID string
@@ -263,9 +285,9 @@ func (c *catalog) identifyQueued(ctx context.Context, m media, p MetadataProvide
 			}
 		}
 	}
-	title, automatic := seriesQueueTitle(m.Kind, *m.Metadata)
-	review := func() error { m.Metadata.MatchState = "review"; return c.saveMetadata(ctx, m, *m.Metadata) }
-	if title == "" || !automatic {
+	// Search only the title the module declared for automatic identification.
+	title := automaticTitle(*m.Metadata)
+	if title == "" {
 		return review()
 	}
 	q := MetadataQuery{Kind: m.Kind, Title: title, Year: m.Metadata.Year}

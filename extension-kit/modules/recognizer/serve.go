@@ -2,12 +2,14 @@
 package recognizer
 
 import (
-	recognition "mosaune/extensionkit/capabilities/recognition/v1"
+	recognition "mosaune/extensionkit/capabilities/recognition/v2"
 	"mosaune/extensionkit/protocol"
 	"mosaune/extensionkit/sdk"
 	"os"
 )
 
+// Serve answers media.recognition.v2. identify must return the work decision
+// (Work and Identification) for every accepted file.
 func Serve(formats recognition.Formats, identify func(string) recognition.Item) {
 	handler := func(r protocol.Request) (any, *protocol.Failure) {
 		fail := func() (any, *protocol.Failure) {

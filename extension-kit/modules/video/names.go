@@ -3,7 +3,7 @@ package video
 
 import (
 	"fmt"
-	recognition "mosaune/extensionkit/capabilities/recognition/v1"
+	recognition "mosaune/extensionkit/capabilities/recognition/v2"
 	"path"
 	"regexp"
 	"strconv"
@@ -71,5 +71,27 @@ func Identify(kind, filename string) recognition.Item {
 	if m.Title == "" {
 		m.Title = path.Base(filename)
 	}
+	decide(kind, &m)
 	return m
+}
+
+// decide states the family's rules about the work (media.recognition.v2).
+// Films: the file is the work. Series: an episode is searched by its series
+// title and is a part of it; a file holding several episodes keeps its local
+// record; without a series title, only a manual choice can identify it.
+func decide(kind string, m *recognition.Item) {
+	if kind != "series" {
+		m.Work = &recognition.Work{Title: m.Title}
+		m.Identification = recognition.Automatic
+		return
+	}
+	m.Work = &recognition.Work{Title: m.Series, Part: m.Episode > 0}
+	switch {
+	case m.EpisodeEnd > m.Episode:
+		m.Identification = recognition.Local
+	case m.Series == "":
+		m.Identification = recognition.Manual
+	default:
+		m.Identification = recognition.Automatic
+	}
 }

@@ -188,8 +188,15 @@ func finishMediaBootstrap(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=52"); err != nil {
+	// Later migrations raise the version further; never lower it here.
+	var version int
+	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
+	}
+	if version < 52 {
+		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=52"); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

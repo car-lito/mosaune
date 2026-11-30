@@ -38,7 +38,7 @@ func TestPosterChoiceFollowsFamilyDeclarations(t *testing.T) {
 // Neither acquisition nor posters name video kinds any more: acquisition asks
 // the connector list, its season rule stays in the acquisition component.
 func TestAcquisitionAndPostersNameNoVideoKind(t *testing.T) {
-	for _, file := range []string{"acquisition.go", "posters.go", "family_rules.go"} {
+	for _, file := range []string{"acquisition.go", "posters.go"} {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -46,6 +46,20 @@ func TestAcquisitionAndPostersNameNoVideoKind(t *testing.T) {
 		if regexp.MustCompile(`videoKind|allowed\("(films|series)"\)|Kind == "films"`).Match(source) {
 			t.Fatal(file, "still names video kinds")
 		}
+	}
+	// The Series rules now come from the recognition module (0.0.101): the
+	// queue, identification and work records name no media kind.
+	for _, file := range []string{"recognition_decisions.go", "metadata_queue.go", "metadata_http.go", "discovery.go"} {
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if regexp.MustCompile(`"(films|series|music)"|seriesWorkMetadata|seriesQueueTitle`).Match(source) {
+			t.Fatal(file, "still names a media kind")
+		}
+	}
+	if _, err := os.Stat("family_rules.go"); err == nil {
+		t.Fatal("family_rules.go is back")
 	}
 }
 

@@ -2,7 +2,7 @@
 package main
 
 import (
-	recognition "mosaune/extensionkit/capabilities/recognition/v1"
+	recognition "mosaune/extensionkit/capabilities/recognition/v2"
 	"mosaune/extensionkit/modules/recognizer"
 	"path"
 	"strings"
@@ -14,6 +14,8 @@ func main() {
 		if strings.TrimSpace(title) == "" {
 			title = path.Base(p)
 		}
-		return recognition.Item{Title: strings.Join(strings.Fields(title), " ")}
+		title = strings.Join(strings.Fields(title), " ")
+		// The track record stands for itself; albums come from the catalogue component.
+		return recognition.Item{Title: title, Work: &recognition.Work{Title: title}, Identification: recognition.Automatic}
 	})
 }

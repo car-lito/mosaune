@@ -10,3 +10,4 @@
 /examples/catalogue/module.wasm
 
 /examples/detaillist/module.wasm
+/capabilities/recognition/v1/testdata/legacy.wasm

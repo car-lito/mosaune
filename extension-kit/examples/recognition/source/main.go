@@ -3,7 +3,7 @@
 package main
 
 import (
-	recognition "mosaune/extensionkit/capabilities/recognition/v1"
+	recognition "mosaune/extensionkit/capabilities/recognition/v2"
 	"mosaune/extensionkit/modules/recognizer"
 	"path"
 	"strings"
@@ -15,6 +15,8 @@ func main() {
 		if len(name) > 100 {
 			name = "Film de démonstration"
 		}
-		return recognition.Item{Title: "Exemple — " + strings.ReplaceAll(name, ".", " ")}
+		title := "Exemple — " + strings.ReplaceAll(name, ".", " ")
+		// Version 2 decision: each film is its own work, searched by its title.
+		return recognition.Item{Title: title, Work: &recognition.Work{Title: title}, Identification: recognition.Automatic}
 	})
 }

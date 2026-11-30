@@ -1,3 +1,15 @@
+## 0.0.101 — règles des séries déclarées par le module de reconnaissance (E2, lot 6)
+
+- Nouveau contrat versionné `media.recognition.v2` : pour chaque fichier accepté, le module déclare l’œuvre à identifier (`work.title`), si le fichier en est une partie (`work.part`) et qui peut l’identifier (`identification` : `automatic`, `manual` ou `local`).
+- **Automatique :** la file cherche ce titre. **Manuel :** le fichier est mis à vérifier, un choix explicite reste possible. **Local :** ni recherche ni choix manuel.
+- Les trois règles Séries quittent le serveur (`family_rules.go` supprimé) : épisode → série, titre de recherche, plusieurs épisodes dans un fichier. Le serveur applique seulement ces décisions, sans nommer de type.
+- Reconnaisseurs fournis Films, Séries et Musique en 0.2.0 (v2). La migration 53 met à jour une copie fournie intacte en 0.1.0 et garde son activation. Elle ne recrée pas un module retiré et ne remplace pas un module importé ; les anciennes archives ne sont pas modifiées.
+- **Modules v1 :** toujours acceptés, mais leurs champs absents ne valent pas un choix. Leurs fichiers ne sont ni cherchés ni identifiables et ne créent pas d’œuvre. Ils sont comptés « à réanalyser » dans le suivi des fiches, avec une explication.
+- La décision est enregistrée avec la fiche et conservée par l’enrichissement. Chaque analyse la remplace par celle du module choisi, sans toucher identification, choix manuels ni progression. Les fiches existantes la reçoivent au démarrage, par relecture des noms seulement.
+- Une écriture fondée sur une décision modifiée entre-temps est refusée.
+- Tests : règles Séries de bout en bout, ancien module v1, remplacement puis retour au v1, décision périmée refusée, migration 53, module désactivé pendant la relecture.
+- Non essayé dans le navigateur.
+
 ## 0.0.100 — plus de liste « films et séries » dans le serveur (E2, lot 6)
 
 - Demandes de téléchargement : le serveur vérifie qu’un connecteur sert le type demandé au lieu de nommer films et séries. La règle « un film n’a pas de saison » reste appliquée par le composant de demandes, qui la portait déjà ; le doublon du serveur est retiré.

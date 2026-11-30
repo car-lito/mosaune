@@ -119,7 +119,16 @@ func indexLocalMetadata(ctx context.Context, tx *sql.Tx, l library, rel string, 
 		return err
 	}
 	if revision == oldRevision {
-		return nil
+		// Unchanged file: only the decision of the module now selected is
+		// refreshed (set, or removed for a version 1 module). Identification,
+		// manual choices and the rest of the record are kept.
+		if md.Recognition == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE metadata SET data=json_remove(data,'$.recognition') WHERE media_id=? AND json_type(data,'$.recognition') IS NOT NULL`, id)
+			return err
+		}
+		raw, _ := json.Marshal(md.Recognition)
+		_, err = tx.ExecContext(ctx, `UPDATE metadata SET data=json_set(data,'$.recognition',json(?)) WHERE media_id=? AND COALESCE(json_extract(data,'$.recognition'),'')<>json(?)`, string(raw), id, string(raw))
+		return err
 	}
 	md.ImageID, err = storeArtwork(ctx, tx, picture)
 	if err != nil {
@@ -214,17 +223,25 @@ func (c *catalog) saveMetadata(ctx context.Context, m media, md Metadata) error 
 		return e
 	}
 	defer unlock()
+	// The recognition decision belongs to the file as read, never to a
+	// provider's or caller's record: enrichment keeps it.
+	md.Recognition = nil
+	if m.Metadata != nil {
+		md.Recognition = m.Metadata.Recognition
+	}
 	data, err := json.Marshal(md)
 	if err != nil {
 		return err
 	}
-	result, err := c.db.ExecContext(ctx, `INSERT INTO metadata(media_id,revision,data) SELECT id,revision,? FROM media WHERE id=? AND revision=? AND available=1 ON CONFLICT(media_id) DO UPDATE SET revision=excluded.revision,data=excluded.data`, string(data), m.ID, m.Revision)
+	// The recognition decision that led to this record must still be the
+	// stored one: a scan or a module change in between refuses the write.
+	result, err := c.db.ExecContext(ctx, `INSERT INTO metadata(media_id,revision,data) SELECT id,revision,? FROM media WHERE id=? AND revision=? AND available=1 ON CONFLICT(media_id) DO UPDATE SET revision=excluded.revision,data=excluded.data WHERE metadata.revision<>excluded.revision OR COALESCE(json_extract(metadata.data,'$.recognition'),'')=COALESCE(json_extract(excluded.data,'$.recognition'),'')`, string(data), m.ID, m.Revision)
 	if err != nil {
 		return err
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {
-		return errors.New("Le fichier a changé. Actualisez la bibliothèque.")
+		return errors.New("Le fichier ou sa reconnaissance a changé. Actualisez la bibliothèque.")
 	}
 	return nil
 }

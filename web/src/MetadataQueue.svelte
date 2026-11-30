@@ -1,10 +1,10 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  export let token:string;export let refresh:()=>Promise<void>;
- type Counts={libraryId:string;name:string;total:number;matched:number;review:number;pending:number;failed:number};
+ type Counts={libraryId:string;name:string;total:number;matched:number;review:number;pending:number;failed:number;undeclared?:number};
  type Status={state:string;paused:boolean;current:string;message:string;retryAt:number;libraries:Counts[];errors:{id:string;title:string;message:string;attempts:number}[]};
  let status:Status|null=null;let failure='';let busy=false;let polling=false;let alive=true;let lastSignature='';let lastRefresh=0;
- const labels:Record<string,string>={idle:'Prêt',complete:'Terminé',paused:'En pause',running:'En cours',waiting:'En cours',unconfigured:'À configurer',retry:'Nouvel essai prévu',errors:'Erreurs à relancer'};
+ const labels:Record<string,string>={idle:'Prêt',complete:'Terminé',paused:'En pause',running:'En cours',waiting:'En cours',unconfigured:'À configurer',retry:'Nouvel essai prévu',errors:'Erreurs à relancer',rescan:'Analyse à relancer'};
  async function load(){if(polling||document.hidden)return;polling=true;try{
   const r=await fetch('/api/v1/metadata/queue');if(!r.ok)throw new Error('Suivi des fiches indisponible.');const data:Status=await r.json();if(!alive)return;status=data;failure='';
   const signature=JSON.stringify(data.libraries);if(signature!==lastSignature&&(Date.now()-lastRefresh>15000||data.state==='complete')){lastSignature=signature;lastRefresh=Date.now();await refresh();}
@@ -17,7 +17,7 @@
  <div class="section-heading"><div><h2 id="metadata-progress-title">Affiches et fiches</h2><p>Un média à la fois, automatiquement. Vous pouvez naviguer pendant l’identification.</p></div>{#if status}<span class="queue-state">{labels[status.state]??status.state}</span>{/if}</div>
  {#if status}
   {#each status.libraries as l}
-   <div class="queue-library"><div class="queue-heading"><strong>{l.name}</strong><span>{l.matched+l.review} / {l.total} traités · {Math.floor((l.matched+l.review)*100/Math.max(l.total,1))} %</span></div><progress aria-label={`Fiches traitées : ${l.name}`} max={Math.max(l.total,1)} value={l.matched+l.review}></progress><p>{l.matched} identifiées · {l.review} à vérifier · {l.pending} en attente{l.failed?` · ${l.failed} en erreur`:''}</p></div>
+   <div class="queue-library"><div class="queue-heading"><strong>{l.name}</strong><span>{l.matched+l.review} / {l.total} traités · {Math.floor((l.matched+l.review)*100/Math.max(l.total,1))} %</span></div><progress aria-label={`Fiches traitées : ${l.name}`} max={Math.max(l.total,1)} value={l.matched+l.review}></progress><p>{l.matched} identifiées · {l.review} à vérifier · {l.pending} en attente{l.failed?` · ${l.failed} en erreur`:''}{l.undeclared?` · ${l.undeclared} à réanalyser`:''}</p></div>
   {:else}<p>Ajoutez un dossier de films ou de séries pour commencer.</p>{/each}
   {#if status.current}<p>Fiche en cours : <strong>{status.current}</strong></p>{/if}
   <p>{status.message}{status.state==='retry'&&status.retryAt?` Nouvel essai au plus tôt à ${new Date(status.retryAt*1000).toLocaleTimeString()}.`:''}</p>
