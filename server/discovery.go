@@ -79,15 +79,7 @@ func (c *catalog) rememberWork(ctx context.Context, kind string, m Metadata, det
 		return "", errors.New("Œuvre invalide.")
 	}
 	id := workID(kind, m.Provider, m.ProviderID)
-	// Metadata describing a part (an episode) designates the whole work it
-	// belongs to; part-specific text is never promoted to the work's synopsis.
-	// Driven by the declared fields, the same for every kind.
-	if m.Episode > 0 {
-		m.Title = m.Series
-		m.Overview = ""
-		m.Cast = nil
-		m.Genres = nil
-	}
+	m = seriesWorkMetadata(kind, m)
 	m.Season = 0
 	m.Episode = 0
 	m.EpisodeEnd = 0
@@ -146,13 +138,14 @@ func (c *catalog) work(ctx context.Context, id string) (discoveryWork, error) {
 	return w, err
 }
 
-// fileOfWork is the one attachment rule, the same for every media kind: a
-// local file belongs to a work when it is explicitly linked to it (a link a
-// family records, such as an album edition association) or when its own
-// identification designates that work (same kind, provider and identifier).
+// fileOfWork is the one attachment rule, the same for every media kind. An
+// explicit link (recorded by a family, such as an album edition association)
+// is a manual choice and takes precedence: the file then belongs to that work
+// only. Without a link, the file's own identification designates its work
+// (same kind, provider and identifier).
 func fileOfWork(m media, id string) bool {
-	if m.WorkID != "" && m.WorkID == id {
-		return true
+	if m.WorkID != "" {
+		return m.WorkID == id
 	}
 	return m.Metadata != nil && m.Metadata.Provider != "" && m.Metadata.ProviderID != "" && workID(m.Kind, m.Metadata.Provider, m.Metadata.ProviderID) == id
 }

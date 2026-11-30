@@ -33,11 +33,11 @@ Une clé de groupe vide signifie « fichier individuel » : seul le fichier choi
 
 **Décision :** accordée par le propriétaire le 29 novembre 2026 (association refusée si aucun catalogue musical n’est actif).
 
-## Lot 2 — rattachement des œuvres dans la découverte (0.0.95)
+## Lot 2 — rattachement des œuvres dans la découverte (0.0.95–96)
 
-- **Une seule règle de rattachement** (`fileOfWork`), identique pour tous les types : un fichier appartient à une œuvre s’il y est lié explicitement (lien enregistré par une famille, comme l’association d’album) ou si sa propre identification désigne cette œuvre (même type, fournisseur et identifiant). Un même identifiant dans un autre type reste une autre œuvre.
-- **Épisodes :** des métadonnées décrivant une partie (`Episode > 0`) désignent l’œuvre entière, quel que soit le type ; le texte propre à l’épisode n’est jamais promu.
+- **Une seule règle de rattachement** (`fileOfWork`), identique pour tous les types. Une association explicite (enregistrée par une famille, comme l’association d’album) est un choix manuel et prime : le fichier n’appartient alors qu’à cette œuvre (0.0.96). Sans association, sa propre identification désigne son œuvre (même type, fournisseur et identifiant). Un même identifiant dans un autre type reste une autre œuvre. Comparer des identifiants normalisés est une primitive du noyau.
+- **Épisodes — reste à extraire :** transformer un épisode en série (titre remplacé ; résumé, distribution et genres effacés) est une règle métier de la famille Séries, pas une primitive. La généralisation tentée en 0.0.95 est annulée en 0.0.96 : la règle est réservée aux séries, isolée et nommée dans `server/family_rules.go`. Elle devra être fournie par l’extension Séries (contrat à définir) ; ce regroupement n’est pas une extraction.
 - **Actualisation des fiches :** le fournisseur déclare son format de fiche (`ProviderInfo.DetailVersion`) ; l’hôte ne nomme plus TMDB ni MusicBrainz. Un fournisseur désactivé pendant l’actualisation n’écrit rien.
 - **Types et formulation :** `contentKind` lit la liste unique des familles (`availableModules`) ; la raison d’une suggestion utilise le mot de la famille (« regardé », « écouté »).
 
-**Limites :** la liste des familles reste définie par l’hôte (E4/E5). `videoKind` reste utilisé par les demandes, les affiches et la file de métadonnées (lots suivants). Ces règles sont rendues neutres dans le noyau, pas déplacées dans un composant installable : aucune ne dépend plus d’un type ou d’un fournisseur nommé.
+**Limites :** la liste des familles reste définie par l’hôte (E4/E5). `videoKind` (dans `family_rules.go`) reste utilisé par les demandes, les affiches et la file de métadonnées (lots suivants). Rattachement, actualisation et formulation sont rendus neutres dans le noyau sans être déplacés dans un composant installable ; la règle des épisodes reste à extraire.

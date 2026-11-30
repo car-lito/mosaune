@@ -38,8 +38,8 @@ func (p *versionedDiscovery) Details(_ context.Context, _ string, q MetadataSele
 }
 
 // One attachment rule for every kind: an explicit link or the file's own
-// identification. Music is no longer limited to links, video no longer
-// ignores them, and a same identifier in another kind is another work.
+// identification. Video no longer ignores explicit links, and a same
+// identifier in another kind is another work.
 func TestDiscoveryAttachmentIsKindNeutral(t *testing.T) {
 	c, _ := testCatalog(t)
 	ctx := testContext(context.Background())
@@ -168,5 +168,20 @@ func TestDiscoveryReasonUsesFamilyWording(t *testing.T) {
 	r := call(t, h, "POST", "/api/v1/discovery/browse", token, map[string]any{"provider": "versioned", "kind": "music", "seed": seed, "page": 1})
 	if r.Code != 200 || !strings.Contains(r.Body.String(), "Parce que vous avez écouté « Album écouté »") {
 		t.Fatal(r.Code, r.Body.String())
+	}
+}
+
+// A manual association wins over the file's identification: the file is
+// available on the chosen work only, never also on the identified one.
+func TestDiscoveryExplicitAssociationWins(t *testing.T) {
+	identified := workID("music", "source", "old")
+	chosen := workID("music", "source", "chosen")
+	track := media{ID: "track", Kind: "music", WorkID: chosen, Metadata: &Metadata{Provider: "source", ProviderID: "old"}}
+	for id, want := range map[string]int{chosen: 1, identified: 0} {
+		w := discoveryWork{ID: id, Kind: "music"}
+		attachAvailability(&w, []media{track})
+		if len(w.LocalIDs) != want {
+			t.Fatalf("work %s: local files %v, want %d", id, w.LocalIDs, want)
+		}
 	}
 }

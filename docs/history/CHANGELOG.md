@@ -1,7 +1,15 @@
+## 0.0.96 — découverte : l’association manuelle prime sur l’identification
+
+- Un fichier associé explicitement à une œuvre (par exemple un morceau rattaché manuellement à un autre album) n’est plus disponible que sur cette œuvre. Avant, il apparaissait aussi sur l’œuvre désignée par son identification ; ce défaut existait déjà avant la 0.0.95. L’identification ne sert que s’il n’y a pas d’association.
+- Règle des épisodes : la généralisation de la 0.0.95 est annulée. Transformer un épisode en série (titre remplacé, résumé, distribution et genres effacés) est une règle métier de la famille Séries ; elle redevient réservée aux séries et est isolée et nommée (`server/family_rules.go`) dans la liste des travaux à extraire. Ce regroupement n’est pas une extraction.
+- Correction de l’entrée 0.0.95 : l’identification rattachait déjà la musique avant la 0.0.95 ; seul le rattachement par lien explicite est nouveau pour la vidéo.
+- Test : association contradictoire avec l’identification (reprise du test de la revue).
+- Non essayé dans le navigateur.
+
 ## 0.0.95 — découverte : rattachement des œuvres identique pour tous les types (E2, lot 2)
 
-- Un fichier appartient à une œuvre s’il y est lié explicitement ou si sa propre identification la désigne, pour tous les types. Avant : liens seulement pour la musique, identification seulement pour la vidéo. Un morceau identifié par son fournisseur apparaît désormais comme disponible sur la fiche de l’œuvre correspondante.
-- Des métadonnées d’épisode désignent l’œuvre entière quel que soit le type (règle auparavant réservée aux séries).
+- Un fichier appartient à une œuvre s’il y est lié explicitement ou si sa propre identification la désigne, pour tous les types. Avant : l’identification valait pour tous les types, mais les liens explicites seulement pour la musique. *(Entrée corrigée en 0.0.96 : elle présentait à tort le rattachement de la musique par identification comme nouveau.)*
+- ~~Des métadonnées d’épisode désignent l’œuvre entière quel que soit le type.~~ Annulé en 0.0.96 : règle de la famille Séries, à extraire.
 - L’actualisation d’une fiche suit le format déclaré par le fournisseur (`DetailVersion`) au lieu des noms TMDB et MusicBrainz écrits dans le serveur. Une fiche déjà détaillée d’un fournisseur indisponible s’affiche telle qu’enregistrée, sans tentative d’actualisation.
 - La raison d’une suggestion utilise le mot de la famille : « Parce que vous avez écouté… » pour la musique.
 - Message neutre lorsqu’aucune famille n’est active.

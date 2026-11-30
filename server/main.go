@@ -23,7 +23,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.95"
+const version = "0.0.96"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -41,10 +41,6 @@ var availableModules = map[string]module{
 	"video": {ID: "video", Name: "Films et séries", Kinds: []string{"films", "series"}, Completed: "regardé"},
 	"music": {ID: "music", Name: "Musique", Kinds: []string{"music"}, Completed: "écouté"},
 }
-
-// videoKind is still used by acquisition, posters and the metadata queue,
-// which later E2 lots address (docs/architecture/E2-AUDIT.md).
-func videoKind(kind string) bool { return kind == "films" || kind == "series" }
 
 // kindModule returns the family owning a media kind.
 func kindModule(kind string) (module, bool) {
