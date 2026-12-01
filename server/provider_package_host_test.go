@@ -89,8 +89,12 @@ func (s *fictionalSource) RoundTrip(r *http.Request) (*http.Response, error) {
 	reply := func(status int, body []byte, kind string) (*http.Response, error) {
 		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {kind}}, Body: io.NopCloser(bytes.NewReader(body)), Request: r}, nil
 	}
+	fiche := func(ref, title string) string {
+		return `{"ref":"` + ref + `","titre":"` + title + `","annee":2011,"resume":"Fictif.","affiche":"/affiches/` + ref + `.jpg","sortie":"2011-01-01"}`
+	}
 	switch {
-	case r.URL.Host == "images.exemple.invalid" && r.URL.Path == "/affiches/f-001.jpg":
+	case r.URL.Host == "images.exemple.invalid" && r.URL.Path == "/affiches/f-001.jpg",
+		r.URL.Host == "vignettes.exemple.invalid" && r.URL.Path == "/k-abc123/vignette.jpg":
 		var b bytes.Buffer
 		_ = jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 6)), nil)
 		return reply(200, b.Bytes(), "image/jpeg")
@@ -113,7 +117,20 @@ func (s *fictionalSource) RoundTrip(r *http.Request) (*http.Response, error) {
 		if r.URL.Query().Get("langue") == "en-US" {
 			title = "Winter Light"
 		}
-		return reply(200, []byte(`{"titre":"`+title+`","annee":2011,"resume":"Une fiche fictive.","affiche":"/affiches/f-001.jpg","genres":["Drame"],"duree":95,"participants":[{"ref":"p-1","nom":"Camille Exemple","role":"Réalisation","portrait":"/portraits/p-1.jpg"}]}`), "application/json")
+		return reply(200, []byte(`{"titre":"`+title+`","annee":2011,"resume":"Une fiche fictive.","affiche":"/affiches/f-001.jpg","genres":["Drame"],"duree":95,"participants":[{"ref":"p-1","nom":"Camille Exemple","role":"Réalisation","portrait":"/portraits/p-1.jpg"}],"videos":[{"nom":"Bande-annonce","cle":"k-abc123","langue":"fr"}]}`), "application/json")
+	// Catalogue operations declared by the example manifest (E3 lot 2b).
+	case r.URL.Path == "/decouverte":
+		return reply(200, []byte(`{"pages":3,"oeuvres":[`+fiche("f-001", "Lumière d’hiver")+`,`+fiche("f-002", "Neige fictive")+`]}`), "application/json")
+	case r.URL.Path == "/oeuvres/f-001/similaires":
+		return reply(200, []byte(`{"pages":1,"oeuvres":[`+fiche("f-002", "Neige fictive")+`]}`), "application/json")
+	case r.URL.Path == "/selections/a-l-affiche":
+		return reply(200, []byte(`{"oeuvres":[`+fiche("f-003", "Printemps fictif")+`]}`), "application/json")
+	case r.URL.Path == "/personnes/p-1":
+		return reply(200, []byte(`{"nom":"Camille Exemple","biographie":"Personne fictive.","naissance":"2000","portrait":"/portraits/p-1.jpg","oeuvres":[`+fiche("f-001", "Lumière d’hiver")+`]}`), "application/json")
+	case r.URL.Path == "/oeuvres/f-001/affiches":
+		return reply(200, []byte(`{"affiches":[{"chemin":"/affiches/f-001-b.jpg","langue":"fr","largeur":400,"hauteur":600}]}`), "application/json")
+	case r.URL.Path == "/oeuvres/f-001/identifiants":
+		return reply(200, []byte(`{"imdb":"tt0000001"}`), "application/json")
 	}
 	return reply(404, []byte(`{}`), "application/json")
 }

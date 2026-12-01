@@ -1,5 +1,22 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Fonctions déclarées de l’adaptateur générique — 0.0.108
+
+Contrats ajoutés pour migrer TMDB (E3, lot 2b) sans code propre à un fournisseur. Tous exigent `minCore` 0.0.108 : un cœur plus ancien refuse le paquet au lieu de l’afficher sans ses fonctions.
+
+| Déclaration | Effet | Contrôles de l’hôte |
+|---|---|---|
+| `discovery` (contrat `discovery/v1`) | Recherches de découverte, œuvres similaires (`similar`) et rangées, par `metadata.video-catalog.v1` (`discover`, `shelf`) | Types servis seulement ; rangées sélectionnées par type (`selector: kind`) ; langue et région du profil |
+| `provider.catalogue` : `profile`, `posters` | Pages de personnes et choix d’affiches | Opération refusée si non déclarée ; sans `posters`, aucune option ; sans `profile`, `profiles: false` et route 404 |
+| `identifiers` (contrat `IDENTIFIERS.md`) | Identifiants externes, par exemple pour les demandes | Route lue par l’hôte sur une source JSON déclarée, un seul champ extrait, types servis seulement |
+| `provider.videos` | Bandes-annonces | Adresse = `watch` + clé (`[A-Za-z0-9_-]{1,64}`). Miniature = `ref:clé`, obtenue par l’hôte sur la source d’images `thumbnails`, au chemin `thumbnailPath` (`{key}` une fois) |
+
+Le module déclare `metadata.video-catalog.v1` exactement quand `discovery` ou `catalogue` est présent. Chaque appel du catalogue reçoit **1** requête réseau. La déclaration est relue sur le paquet effectivement appelé, pas sur un état antérieur. Les résultats sont validés par le contrat `videocatalog.v1`, puis recopiés champ par champ ; les adresses d’images sont produites par l’hôte. Une fiche qui contient un lien vidéo non déclaré, ou une miniature d’une autre clé, est refusée.
+
+La forme 0.0.105 (recherche et fiche seules) reste valide. Preuve : `server/provider_generic_catalogue_test.go`, avec le paquet réel `extension-kit/examples/provider` contre une source fictive locale :
+- découverte, œuvres similaires, rangée (route normale), personne (route normale), affiches, identifiants, bandes-annonces et miniatures ;
+- puis mise à jour vers un paquet sans ces déclarations : plus rien n’est proposé, et les liens vidéo devenus non déclarés font refuser la fiche.
+
 ## Adaptateur générique `metadata.v1` — 0.0.105
 
 Un fournisseur inconnu du serveur s’installe depuis son seul paquet signé. Le serveur ne contient aucun code propre à ce fournisseur : `server/provider_generic.go` exécute les déclarations du paquet.
@@ -17,7 +34,7 @@ Un fournisseur inconnu du serveur s’installe depuis son seul paquet signé. Le
 
 L’hôte ajoute lui-même la clé (champ secret déclaré par la source), applique tailles, délais, cadence et cache, et refuse toute redirection hors de la source. Budget : 2 requêtes par recherche, 6 par fiche. Un module sans service ne déclare ni transport ni images.
 
-**Résultats :** validés par les contrats versionnés, puis recopiés champ par champ dans la fiche. La provenance, les adresses d’images et l’état du catalogue sont écrits par l’hôte. Les références d’images suivent une grammaire unique (`/chemin.jpg|jpeg|png|webp`). Les bandes-annonces (liens externes) ne font pas encore partie de ce contrat : une fiche qui en contient est refusée.
+**Résultats :** validés par les contrats versionnés, puis recopiés champ par champ dans la fiche. La provenance, les adresses d’images et l’état du catalogue sont écrits par l’hôte. Les références d’images suivent une grammaire unique (`/chemin.jpg|jpeg|png|webp`). Les bandes-annonces (liens externes) n’en font partie que si le paquet les déclare (0.0.108) ; sinon, une fiche qui en contient est refusée.
 
 **Parcours :**
 - aperçu puis installation par `POST /api/v1/provider-package-installs/preview|install` (administrateur). L’aperçu montre l’accès en ligne demandé ;

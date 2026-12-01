@@ -3,21 +3,31 @@
   "name": "Source d’exemple",
   "publisher": "Exemple contributeur",
   "description": "Source fictive locale de démonstration : aucun service réel.",
-  "minCore": "0.0.105",
+  "minCore": "0.0.108",
   "adapter": "metadata.v1",
   "provider": {
     "id": "exemple",
     "kinds": ["films"],
     "website": "https://exemple.invalid",
     "attribution": "Données fictives de démonstration.",
-    "images": "images"
+    "images": "images",
+    "catalogue": ["profile", "posters"],
+    "videos": {"watch": "https://videos.exemple.invalid/voir?v=", "ref": "ve", "thumbnails": "vignettes", "thumbnailPath": "/{key}/vignette.jpg"}
   },
   "module": {
     "id": "org.exemple.provider",
     "version": "0.0.0",
-    "capabilities": ["system.health.v1", "metadata.search.v1", "metadata.video-details.v1"],
+    "capabilities": ["system.health.v1", "metadata.search.v1", "metadata.video-details.v1", "metadata.video-catalog.v1"],
     "services": [{"name": "metadata.http.v1", "operations": ["get"]}]
   },
+  "discovery": {
+    "version": 1,
+    "search": [{"kind": "films", "label": "Films d’exemple", "placeholder": "Rechercher un film fictif…", "similar": true}],
+    "shelves": [{"id": "a-l-affiche", "kind": "films", "label": "À l’affiche (fictif)", "selector": "kind"}]
+  },
+  "identifiers": [
+    {"kind": "films", "namespace": "imdb", "source": "catalogue", "path": "/oeuvres/{id}/identifiants", "field": "imdb"}
+  ],
   "settings": {
     "version": 1,
     "title": "Source d’exemple",
@@ -33,7 +43,8 @@
     "languageSetting": "langue",
     "sources": [
       {"id": "catalogue", "baseURL": "https://catalogue.exemple.invalid", "format": "json", "maxBytes": 65536, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0, "credential": "jeton", "auth": "bearer"},
-      {"id": "images", "baseURL": "https://images.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0}
+      {"id": "images", "baseURL": "https://images.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0},
+      {"id": "vignettes", "baseURL": "https://vignettes.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0}
     ]
   }
 }

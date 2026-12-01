@@ -1,3 +1,20 @@
+## 0.0.108 — fonctions déclarées de l’adaptateur générique (E3, lot 2b, étape 1)
+
+Première étape de la migration de TMDB (Refs #3) : les contrats dont TMDB a besoin deviennent des déclarations du paquet, exécutées par l’adaptateur générique.
+- **Format** (`packageformat.ValidateGeneric`, `minCore` 0.0.108) :
+  - découverte et rangées (`discovery`), personnes et affiches (`provider.catalogue`) par `metadata.video-catalog.v1` ;
+  - routes d’identifiants (`identifiers`) ;
+  - liens vidéo (`provider.videos` : adresse fixe suivie d’une clé, miniature sur une source d’images déclarée).
+- **Serveur** (`provider_generic_catalogue.go`, sans nom de fournisseur) :
+  - découverte, rangées, personnes, affiches et identifiants, relus sur le paquet appelé ;
+  - bandes-annonces et miniatures dans la forme déclarée. Une fonction non déclarée n’est ni annoncée ni exécutée.
+- **Démonstration :** le paquet d’exemple déclare toutes ces fonctions ; la source fictive les sert.
+- **Tests :**
+  - parcours complet par les routes normales, et refus après une mise à jour sans déclarations ;
+  - forme des bandes-annonces ;
+  - cas refusés du format.
+- **Non inclus :** module TMDB porté sur ces contrats, migration officielle et retrait du Go propre à TMDB (étapes suivantes du lot 2b). Non essayé dans le navigateur.
+
 ## 0.0.107 — accord réseau après réinstallation (E3, lot 2a)
 
 Correction de la 0.0.106 demandée par la revue.

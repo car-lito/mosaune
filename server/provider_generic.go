@@ -25,9 +25,12 @@ import (
 
 // genericProvider is the host's generic adapter for provider packages using
 // the metadata.v1 profile (E3 lot 2). Everything specific to a provider comes
-// from its signed package: identity, served kinds, module, settings, sources
-// and image references. The host only enforces the contracts:
-//   - the module answers metadata.search.v1 and metadata.video-details.v1;
+// from its signed package: identity, served kinds, module, settings, sources,
+// image references, discovery, identifier routes and video links. The host
+// only enforces the contracts:
+//   - the module answers metadata.search.v1 and metadata.video-details.v1,
+//     and metadata.video-catalog.v1 for what it declares
+//     (provider_generic_catalogue.go);
 //   - its only network access is metadata.http.v1/get on a declared JSON
 //     source, with credentials added by the host and a request budget;
 //   - images are fetched by the host from the declared image source;
@@ -353,7 +356,9 @@ func (p *genericProvider) fetch(ctx context.Context, pack packageformat.Package,
 
 // call runs one module operation with the bounded HTTP service. A service
 // failure is reported only when the module could not answer.
-func (p *genericProvider) call(ctx context.Context, capability, operation string, build func(language string) any, budget int) (json.RawMessage, error) {
+// build receives the profile (language and region from the module's settings)
+// and the package being called, which may differ from an earlier snapshot.
+func (p *genericProvider) call(ctx context.Context, capability, operation string, build func(transport.Profile, packageformat.Package) (any, error), budget int) (json.RawMessage, error) {
 	engine, pack, release, err := p.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -363,7 +368,11 @@ func (p *genericProvider) call(ctx context.Context, capability, operation string
 	if err != nil {
 		return nil, err
 	}
-	raw, _ := json.Marshal(build(profile.Language))
+	input, err := build(profile, pack)
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := json.Marshal(input)
 	var serviceErr error
 	grants := runtime.ServiceGrants{}
 	if len(pack.Manifest.Descriptor.Services) == 1 {
@@ -397,7 +406,10 @@ func (p *genericProvider) Search(ctx context.Context, _ string, q MetadataQuery)
 		if query.Validate() != nil || !supportsProvider(p, q.Kind) {
 			return nil, errors.New("Recherche invalide pour ce fournisseur.")
 		}
-		raw, err := p.call(ctx, metadata.SearchCapability, "search", func(l string) any { query.Language = l; return query }, genericSearchBudget)
+		raw, err := p.call(ctx, metadata.SearchCapability, "search", func(t transport.Profile, _ packageformat.Package) (any, error) {
+			query.Language = t.Language
+			return query, nil
+		}, genericSearchBudget)
 		if err != nil {
 			return nil, err
 		}
@@ -427,7 +439,12 @@ func (p *genericProvider) Details(ctx context.Context, _ string, s MetadataSelec
 		if selection.Validate() != nil || !supportsProvider(p, s.Kind) {
 			return Metadata{}, errors.New("Sélection invalide pour ce fournisseur.")
 		}
-		raw, err := p.call(ctx, video.DetailsCapability, "details", func(l string) any { selection.Language = l; return selection }, genericDetailsBudget)
+		var videos *packageformat.VideoLinks
+		raw, err := p.call(ctx, video.DetailsCapability, "details", func(t transport.Profile, pack packageformat.Package) (any, error) {
+			selection.Language = t.Language
+			videos = pack.Manifest.Provider.Videos
+			return selection, nil
+		}, genericDetailsBudget)
 		if err != nil {
 			return Metadata{}, err
 		}
@@ -436,9 +453,16 @@ func (p *genericProvider) Details(ctx context.Context, _ string, s MetadataSelec
 		if protocol.DecodeOne(raw, &d) != nil || d.Validate() != nil || d.Season != s.Season || d.Episode != s.Episode || (s.Kind == "series") != (d.Series != "") || !p.validImage(d.ArtworkRef) {
 			return Metadata{}, invalid
 		}
-		// External video links are not part of this adapter's contract yet.
-		if len(d.Trailers) != 0 {
-			return Metadata{}, invalid
+		// External video links: only the declared form, with the declared
+		// thumbnail reference; nothing without a declaration.
+		trailers := []Trailer{}
+		for _, t := range d.Trailers {
+			trailer, ok := declaredTrailer(videos, t)
+			if !ok {
+				return Metadata{}, invalid
+			}
+			trailer.Thumbnail = assetURL(p.id, trailer.Thumbnail)
+			trailers = append(trailers, trailer)
 		}
 		// Field-by-field copy: provenance, image addresses and catalogue state
 		// are written by the host, never taken from the module.
@@ -456,6 +480,9 @@ func (p *genericProvider) Details(ctx context.Context, _ string, s MetadataSelec
 			}
 			m.Seasons = append(m.Seasons, SeasonInfo{Number: season.Number, Name: season.Name, Episodes: season.Episodes, Image: assetURL(p.id, season.Image)})
 		}
+		if len(trailers) > 0 {
+			m.Trailers = trailers
+		}
 		m.Provider = p.id
 		m.ProviderID = s.ID
 		m.MatchState = "matched"
@@ -471,14 +498,17 @@ func (p *genericProvider) Artwork(ctx context.Context, _ string, ref string) ([]
 		if pack == nil || p.owner.extensionSafeMode {
 			return nil, errProviderModuleUnavailable
 		}
-		if ref == "" || !p.validImage(ref) {
+		sourceID, path := m.Provider.Images, ref
+		if key, ok := videoThumbnailKey(m.Provider.Videos, ref); ok {
+			sourceID, path = m.Provider.Videos.Thumbnails, strings.Replace(m.Provider.Videos.ThumbnailPath, "{key}", key, 1)
+		} else if ref == "" || !p.validImage(ref) {
 			return nil, errors.New("Image du fournisseur invalide.")
 		}
-		source, err := m.Transport.Source(m.Provider.Images)
+		source, err := m.Transport.Source(sourceID)
 		if err != nil {
 			return nil, err
 		}
-		call, err := providerSourceCall(p.client, &p.rate, source, ref, nil, "")
+		call, err := providerSourceCall(p.client, &p.rate, source, path, nil, "")
 		if err != nil {
 			return nil, err
 		}
@@ -488,10 +518,47 @@ func (p *genericProvider) Artwork(ctx context.Context, _ string, ref string) ([]
 }
 
 func (p *genericProvider) ImageReferenceKinds(ref string) []string {
-	if ref == "" || !p.validImage(ref) {
+	m, _ := p.manifest()
+	if _, video := videoThumbnailKey(videoLinks(m), ref); !video && (ref == "" || !p.validImage(ref)) {
 		return nil
 	}
 	return p.Info().Kinds
+}
+
+func videoLinks(m packageformat.Manifest) *packageformat.VideoLinks {
+	if m.Provider == nil {
+		return nil
+	}
+	return m.Provider.Videos
+}
+
+// videoThumbnailKey reads a declared thumbnail reference (ref:key).
+func videoThumbnailKey(v *packageformat.VideoLinks, ref string) (string, bool) {
+	if v == nil || v.Thumbnails == "" {
+		return "", false
+	}
+	key, ok := strings.CutPrefix(ref, v.Ref+":")
+	return key, ok && packageformat.VideoKey.MatchString(key)
+}
+
+// declaredTrailer accepts a trailer only in the declared form: the declared
+// address followed by a key, and the thumbnail reference of that same key.
+func declaredTrailer(v *packageformat.VideoLinks, t video.Trailer) (Trailer, bool) {
+	if v == nil {
+		return Trailer{}, false
+	}
+	key, ok := strings.CutPrefix(t.URL, v.Watch)
+	if !ok || !packageformat.VideoKey.MatchString(key) || strings.TrimSpace(t.Name) == "" {
+		return Trailer{}, false
+	}
+	thumbnail := ""
+	if t.Thumbnail != "" {
+		if got, ok := videoThumbnailKey(v, t.Thumbnail); !ok || got != key {
+			return Trailer{}, false
+		}
+		thumbnail = t.Thumbnail
+	}
+	return Trailer{Name: t.Name, URL: v.Watch + key, Language: t.Language, Thumbnail: thumbnail}, true
 }
 
 func (p *genericProvider) ConfigurationOwner() string {

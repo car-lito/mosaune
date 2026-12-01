@@ -30,13 +30,13 @@ func genericFixture(t *testing.T) f.Manifest {
 // films/series, the two metadata contracts, and network only through the
 // bounded host service on declared sources.
 func TestGenericProviderProfile(t *testing.T) {
-	if err := f.ValidateGeneric(genericFixture(t), "0.0.105"); err != nil {
+	if err := f.ValidateGeneric(genericFixture(t), "0.0.108"); err != nil {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*f.Manifest){
 		"other adapter":   func(m *f.Manifest) { m.Adapter = "tmdb.v1" },
 		"no declaration":  func(m *f.Manifest) { m.Provider = nil },
-		"old core":        func(m *f.Manifest) { m.MinCore = "0.0.104" },
+		"old core":        func(m *f.Manifest) { m.MinCore = "0.0.107" },
 		"bad identity":    func(m *f.Manifest) { m.Provider.ID = "Exemple" },
 		"music":           func(m *f.Manifest) { m.Provider.Kinds = []string{"music"} },
 		"duplicate kind":  func(m *f.Manifest) { m.Provider.Kinds = []string{"films", "films"} },
@@ -54,28 +54,67 @@ func TestGenericProviderProfile(t *testing.T) {
 		"unknown images":     func(m *f.Manifest) { m.Provider.Images = "ailleurs" },
 		"no service, images": func(m *f.Manifest) { m.Descriptor.Services = nil },
 		"identifiers":        func(m *f.Manifest) { m.Identifiers = make([]metadata.IdentifierRoute, 1) },
+		"very old core":      func(m *f.Manifest) { m.MinCore = "0.0.104" },
+		// 0.0.108 declarations (E3 lot 2b).
+		"catalogue undeclared": func(m *f.Manifest) {
+			m.Discovery, m.Provider.Catalogue = nil, nil
+		},
+		"catalogue missing":         func(m *f.Manifest) { m.Descriptor.Capabilities = m.Descriptor.Capabilities[:3] },
+		"unknown operation":         func(m *f.Manifest) { m.Provider.Catalogue = []string{"profile", "download"} },
+		"repeated operation":        func(m *f.Manifest) { m.Provider.Catalogue = []string{"posters", "posters"} },
+		"shelf by contributor":      func(m *f.Manifest) { m.Discovery.Shelves[0].Selector = "contributors" },
+		"search of other kind":      func(m *f.Manifest) { m.Discovery.Search[0].Kind = "series" },
+		"identifier other kind":     func(m *f.Manifest) { m.Identifiers[0].Kind = "series" },
+		"identifier image source":   func(m *f.Manifest) { m.Identifiers[0].Source = "images" },
+		"identifier unknown source": func(m *f.Manifest) { m.Identifiers[0].Source = "ailleurs" },
+		"identifier without {id}":   func(m *f.Manifest) { m.Identifiers[0].Path = "/oeuvres/identifiants" },
+		"plain watch":               func(m *f.Manifest) { m.Provider.Videos.Watch = "http://videos.exemple.invalid/voir?v=" },
+		"watch fragment":            func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid/#v=" },
+		"bad video ref":             func(m *f.Manifest) { m.Provider.Videos.Ref = "V:" },
+		"thumbnails json":           func(m *f.Manifest) { m.Provider.Videos.Thumbnails = "catalogue" },
+		"thumbnail no key":          func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/vignette.jpg" },
+		"thumbnail two key":         func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/{key}/{key}.jpg" },
+		"thumbnail escape":          func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/../{key}.jpg" },
+		"thumbnail other":           func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/{key}/{size}.jpg" },
+		"path, no source":           func(m *f.Manifest) { m.Provider.Videos.Thumbnails = "" },
+		"declarations, old core":    func(m *f.Manifest) { m.MinCore = "0.0.106" },
 	} {
 		m := genericFixture(t)
 		change(&m)
-		if f.ValidateGeneric(m, "0.0.105") == nil {
+		if f.ValidateGeneric(m, "0.0.108") == nil {
 			t.Fatal("accepted:", name)
 		}
 	}
 	// A module without network declares neither transport nor images.
 	local := genericFixture(t)
 	local.Descriptor.Services, local.Transport, local.Provider.Images = nil, nil, ""
-	local.Settings.Fields = nil
-	if err := f.ValidateGeneric(local, "0.0.105"); err != nil {
+	local.Settings.Fields, local.Identifiers = nil, nil
+	local.Provider.Videos.Thumbnails, local.Provider.Videos.ThumbnailPath = "", ""
+	if err := f.ValidateGeneric(local, "0.0.108"); err != nil {
 		t.Fatal("local module", err)
+	}
+	// The 0.0.105 form (no declaration beyond search and details) stays valid.
+	plain := genericFixture(t)
+	plain.MinCore, plain.Discovery, plain.Identifiers = "0.0.105", nil, nil
+	plain.Provider.Catalogue, plain.Provider.Videos = nil, nil
+	plain.Descriptor.Capabilities = plain.Descriptor.Capabilities[:3]
+	if err := f.ValidateGeneric(plain, "0.0.108"); err != nil {
+		t.Fatal("0.0.105 form", err)
+	}
+	// Only profiles or only posters, without discovery.
+	people := genericFixture(t)
+	people.Discovery, people.Provider.Catalogue = nil, []string{"profile"}
+	if err := f.ValidateGeneric(people, "0.0.108"); err != nil {
+		t.Fatal("profiles only", err)
 	}
 	// The TMDB pilot profile refuses a generic declaration.
 	tmdb := fixture()
 	tmdb.CodeSHA256 = strings.Repeat("b", 64)
-	if tmdb.Validate("0.0.105") != nil {
+	if tmdb.Validate("0.0.108") != nil {
 		t.Fatal("pilot fixture")
 	}
 	tmdb.Provider = &f.ProviderDeclaration{ID: "tmdb", Kinds: []string{"films"}}
-	if tmdb.Validate("0.0.105") == nil {
+	if tmdb.Validate("0.0.108") == nil {
 		t.Fatal("pilot profile accepted a generic declaration")
 	}
 	// Signed and parsed with the generic validator.
@@ -85,10 +124,10 @@ func TestGenericProviderProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = f.ParseSigned(raw, []ed25519.PublicKey{pub}, "0.0.105", f.ValidateGeneric); err != nil {
+	if _, _, err = f.ParseSigned(raw, []ed25519.PublicKey{pub}, "0.0.108", f.ValidateGeneric); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = f.ParseSigned(raw, []ed25519.PublicKey{pub}, "0.0.104", f.ValidateGeneric); err == nil {
+	if _, _, err = f.ParseSigned(raw, []ed25519.PublicKey{pub}, "0.0.107", f.ValidateGeneric); err == nil {
 		t.Fatal("older core accepted a generic package")
 	}
 }

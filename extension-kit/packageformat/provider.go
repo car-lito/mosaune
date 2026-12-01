@@ -2,6 +2,7 @@ package packageformat
 
 import (
 	"errors"
+	metadata "mosaune/extensionkit/capabilities/metadata/v1"
 	"net/url"
 	"regexp"
 	"strings"
@@ -19,7 +20,10 @@ const HTTPService = "metadata.http.v1"
 const (
 	searchCapability  = "metadata.search.v1"
 	detailsCapability = "metadata.video-details.v1"
+	catalogCapability = "metadata.video-catalog.v1"
 	genericMinCore    = "0.0.105"
+	// Discovery, identifiers, catalogue operations and video links (E3 lot 2b).
+	genericCatalogueMinCore = "0.0.108"
 )
 
 // ProviderDeclaration names the provider a generic package serves and what
@@ -32,9 +36,56 @@ type ProviderDeclaration struct {
 	// Images is the transport source (format image) that image references
 	// returned by the module are resolved against; empty means no images.
 	Images string `json:"images,omitempty"`
+	// Catalogue lists the metadata.video-catalog.v1 operations served beyond
+	// the discovery declaration: "profile" (people) and "posters". Discovery
+	// searches and shelves are declared by Manifest.Discovery.
+	Catalogue []string `json:"catalogue,omitempty"`
+	// Videos declares the only external video links (trailers) the module may
+	// return; none without it.
+	Videos *VideoLinks `json:"videos,omitempty"`
 }
 
-var providerID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+// VideoLinks fixes the form of external video links. A link is Watch followed
+// by a key (VideoKey grammar); its thumbnail reference is Ref + ":" + key,
+// fetched by the host on the Thumbnails image source at ThumbnailPath with
+// {key} replaced. The module chooses the key, never the address.
+type VideoLinks struct {
+	Watch         string `json:"watch"`
+	Ref           string `json:"ref"`
+	Thumbnails    string `json:"thumbnails,omitempty"`
+	ThumbnailPath string `json:"thumbnailPath,omitempty"`
+}
+
+// VideoKey is the grammar of a video key, fixed by the host.
+var VideoKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+var (
+	providerID    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+	videoRef      = regexp.MustCompile(`^[a-z]{2,16}$`)
+	thumbnailPath = regexp.MustCompile(`^/[A-Za-z0-9_./{}-]{1,200}$`)
+)
+
+func (v VideoLinks) validate(m Manifest) error {
+	invalid := errIncompatible
+	u, e := url.Parse(v.Watch)
+	if e != nil || len(v.Watch) > 200 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || !videoRef.MatchString(v.Ref) {
+		return invalid
+	}
+	if v.Thumbnails == "" {
+		if v.ThumbnailPath != "" {
+			return invalid
+		}
+		return nil
+	}
+	if !thumbnailPath.MatchString(v.ThumbnailPath) || strings.Count(v.ThumbnailPath, "{key}") != 1 || strings.ContainsAny(strings.Replace(v.ThumbnailPath, "{key}", "k", 1), "{}") || strings.Contains(v.ThumbnailPath, "..") || strings.Contains(v.ThumbnailPath, "//") {
+		return invalid
+	}
+	source, e := m.Transport.Source(v.Thumbnails)
+	if e != nil || source.Format != "image" || source.Auth != "" {
+		return invalid
+	}
+	return nil
+}
 
 // ValidateGeneric is the Validator of the generic adapter. It only narrows the
 // common format: films and series through metadata.search.v1 and
@@ -46,8 +97,11 @@ func ValidateGeneric(m Manifest, core string) error {
 	if m.Adapter != GenericAdapter || p == nil || !semver.MatchString(m.MinCore) || Compare(m.MinCore, genericMinCore) < 0 || !providerID.MatchString(p.ID) || len(p.Attribution) > 300 || len(p.Website) > 200 {
 		return invalid
 	}
-	if len(m.Identifiers) != 0 || m.Discovery != nil {
-		return errors.New("Ce paquet déclare des fonctions que l’adaptateur générique ne prend pas encore en charge.")
+	// Declarations added in 0.0.108 require a core that executes them: an older
+	// core would show the package without its declared functions.
+	extended := len(m.Identifiers) != 0 || m.Discovery != nil || len(p.Catalogue) != 0 || p.Videos != nil
+	if extended && Compare(m.MinCore, genericCatalogueMinCore) < 0 {
+		return errors.New("Ce paquet déclare des fonctions qui demandent Mosaune 0.0.108 ou plus récent.")
 	}
 	if p.Website != "" {
 		u, e := url.Parse(p.Website)
@@ -70,15 +124,49 @@ func ValidateGeneric(m Manifest, core string) error {
 	if strings.HasPrefix(d.ID, "mosaune.") {
 		return errors.New("L’identifiant de module mosaune.* est réservé aux modules officiels.")
 	}
-	if len(d.Dependencies) != 0 || len(d.Capabilities) != 3 {
+	// The catalogue capability is declared exactly when something uses it.
+	catalogue := m.Discovery != nil || len(p.Catalogue) != 0
+	expected := 3
+	if catalogue {
+		expected = 4
+	}
+	if len(d.Dependencies) != 0 || len(d.Capabilities) != expected {
 		return invalid
 	}
 	caps := map[string]bool{}
 	for _, c := range d.Capabilities {
 		caps[c] = true
 	}
-	if !caps[HealthCapability] || !caps[searchCapability] || !caps[detailsCapability] {
+	if !caps[HealthCapability] || !caps[searchCapability] || !caps[detailsCapability] || catalogue != caps[catalogCapability] {
 		return invalid
+	}
+	operations := map[string]bool{}
+	for _, op := range p.Catalogue {
+		if (op != "profile" && op != "posters") || operations[op] {
+			return invalid
+		}
+		operations[op] = true
+	}
+	if m.Discovery != nil {
+		if m.Discovery.Validate(p.Kinds) != nil {
+			return invalid
+		}
+		// Video kinds only: a shelf is selected by kind, never by contributor.
+		for _, shelf := range m.Discovery.Shelves {
+			if shelf.Selector != "kind" {
+				return invalid
+			}
+		}
+	}
+	if len(m.Identifiers) != 0 {
+		if metadata.ValidateIdentifierRoutes(m.Identifiers, m.Transport) != nil {
+			return invalid
+		}
+		for _, r := range m.Identifiers {
+			if !kinds[r.Kind] {
+				return invalid
+			}
+		}
 	}
 	switch len(d.Services) {
 	case 0:
@@ -108,6 +196,9 @@ func ValidateGeneric(m Manifest, core string) error {
 		if e != nil || source.Format != "image" || source.Auth != "" {
 			return invalid
 		}
+	}
+	if p.Videos != nil && (m.Transport == nil && p.Videos.Thumbnails != "" || p.Videos.validate(m) != nil) {
+		return invalid
 	}
 	return nil
 }

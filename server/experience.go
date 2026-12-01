@@ -167,7 +167,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			problem(w, 404, "Module désactivé.")
 			return
 		}
-		pp, ok := p.(ProfileProvider)
+		pp, ok := profilesOffered(p)
 		if !ok {
 			problem(w, 404, "Profils indisponibles.")
 			return

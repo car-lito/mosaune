@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	metadata "mosaune/extensionkit/capabilities/metadata/v1"
 	video "mosaune/extensionkit/capabilities/video/v1"
+	catalog "mosaune/extensionkit/capabilities/videocatalog/v1"
 	"mosaune/extensionkit/protocol"
 	"mosaune/extensionkit/sdk"
 	"os"
@@ -89,6 +90,11 @@ func details(r protocol.Request) (any, *protocol.Failure) {
 			Role     string `json:"role"`
 			Portrait string `json:"portrait"`
 		} `json:"participants"`
+		Videos []struct {
+			Nom    string `json:"nom"`
+			Cle    string `json:"cle"`
+			Langue string `json:"langue"`
+		} `json:"videos"`
 	}
 	if read("/oeuvres/"+s.ID, map[string]string{"langue": s.Language}, &work) != nil {
 		return fail("provider_unavailable")
@@ -101,7 +107,106 @@ func details(r protocol.Request) (any, *protocol.Failure) {
 		d.Contributors = append(d.Contributors, video.Contributor{ID: p.Ref, Name: p.Nom, Role: p.Role, Image: p.Portrait})
 		d.Cast = append(d.Cast, p.Nom)
 	}
+	// Video links in the form declared by the manifest (provider.videos).
+	for _, v := range work.Videos {
+		if !videoKey.MatchString(v.Cle) || len(d.Trailers) == 4 {
+			continue
+		}
+		d.Trailers = append(d.Trailers, video.Trailer{Name: v.Nom, URL: watch + v.Cle, Language: v.Langue, Thumbnail: "ve:" + v.Cle})
+	}
 	return d, nil
+}
+
+const watch = "https://videos.exemple.invalid/voir?v="
+
+var videoKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+type light struct {
+	Ref     string `json:"ref"`
+	Titre   string `json:"titre"`
+	Annee   int    `json:"annee"`
+	Resume  string `json:"resume"`
+	Affiche string `json:"affiche"`
+	Sortie  string `json:"sortie"`
+}
+
+func (l light) item() catalog.Item {
+	return catalog.Item{ID: l.Ref, Kind: "films", Title: l.Titre, Year: l.Annee, Overview: l.Resume, ArtworkRef: l.Affiche, ReleaseDate: l.Sortie}
+}
+
+// catalogue serves the operations declared by the manifest: discovery
+// (search and similar works), the "a-l-affiche" shelf, people and posters.
+func catalogue(r protocol.Request) (any, *protocol.Failure) {
+	var q catalog.Query
+	if protocol.DecodeOne(r.Payload, &q) != nil || q.Validate(r.Operation) != nil || q.ID != "" && !reference.MatchString(q.ID) {
+		return fail("invalid_query")
+	}
+	out := catalog.Result{Items: []catalog.Item{}, Page: q.Page, Pages: 1}
+	language := map[string]string{"langue": q.Language}
+	switch r.Operation {
+	case "discover", "shelf":
+		path, query := "/decouverte", map[string]string{"langue": q.Language, "page": strconv.Itoa(q.Page), "texte": q.Text}
+		if q.ID != "" {
+			path, query = "/oeuvres/"+q.ID+"/similaires", map[string]string{"langue": q.Language, "page": strconv.Itoa(q.Page)}
+		}
+		if r.Operation == "shelf" {
+			if q.Shelf != "a-l-affiche" {
+				return fail("invalid_query")
+			}
+			path, query = "/selections/a-l-affiche", map[string]string{"langue": q.Language, "region": q.Region}
+		}
+		var reply struct {
+			Oeuvres []light `json:"oeuvres"`
+			Pages   int     `json:"pages"`
+		}
+		if read(path, query, &reply) != nil {
+			return fail("provider_unavailable")
+		}
+		if r.Operation == "discover" && reply.Pages > 0 {
+			out.Pages = min(reply.Pages, 50)
+		}
+		for _, l := range reply.Oeuvres {
+			if reference.MatchString(l.Ref) && len(out.Items) < 20 {
+				out.Items = append(out.Items, l.item())
+			}
+		}
+	case "profile":
+		var reply struct {
+			Nom        string  `json:"nom"`
+			Biographie string  `json:"biographie"`
+			Naissance  string  `json:"naissance"`
+			Portrait   string  `json:"portrait"`
+			Oeuvres    []light `json:"oeuvres"`
+		}
+		if read("/personnes/"+q.ID, language, &reply) != nil {
+			return fail("provider_unavailable")
+		}
+		out.Person = &catalog.Person{ID: q.ID, Name: reply.Nom, Biography: reply.Biographie, Detail: reply.Naissance, ArtworkRef: reply.Portrait}
+		for _, l := range reply.Oeuvres {
+			if reference.MatchString(l.Ref) && len(out.Items) < 20 {
+				out.Items = append(out.Items, l.item())
+			}
+		}
+	case "posters":
+		var reply struct {
+			Affiches []struct {
+				Chemin  string `json:"chemin"`
+				Langue  string `json:"langue"`
+				Largeur int    `json:"largeur"`
+				Hauteur int    `json:"hauteur"`
+			} `json:"affiches"`
+		}
+		if read("/oeuvres/"+q.ID+"/affiches", language, &reply) != nil {
+			return fail("provider_unavailable")
+		}
+		for _, a := range reply.Affiches {
+			out.Posters = append(out.Posters, catalog.Poster{Ref: a.Chemin, Language: a.Langue, Width: a.Largeur, Height: a.Hauteur})
+		}
+	}
+	if out.Validate(r.Operation, q) != nil {
+		return fail("invalid_result")
+	}
+	return out, nil
 }
 
 func handle(r protocol.Request) (any, *protocol.Failure) {
@@ -112,6 +217,8 @@ func handle(r protocol.Request) (any, *protocol.Failure) {
 		return search(r)
 	case r.Capability == video.DetailsCapability && r.Operation == "details":
 		return details(r)
+	case r.Capability == catalog.Capability:
+		return catalogue(r)
 	}
 	return fail("unsupported_operation")
 }

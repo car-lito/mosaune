@@ -163,7 +163,7 @@ func (c *catalog) providerInfo(ctx context.Context) []ProviderInfo {
 		_, info.ImageReferences = p.(ImageReferenceProvider)
 		_, info.AlbumMatches = p.(AlbumMatchProvider)
 		info.AlbumMatches = info.AlbumMatches && supportsProvider(p, "music")
-		_, info.Profiles = p.(ProfileProvider)
+		_, info.Profiles = profilesOffered(p)
 		_, info.ResolveArtists = p.(ArtistResolver)
 		info.ResolveArtists = info.ResolveArtists && info.Profiles && supportsProvider(p, "music")
 		_, info.Discovery = p.(DiscoveryProvider)

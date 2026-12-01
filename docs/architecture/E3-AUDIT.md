@@ -83,7 +83,14 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - une adresse de source nouvelle ou modifiée retire l’accord réseau jusqu’à un nouvel accord. Le lot 3 affinera ce retrait par source.
   - **0.0.107 :** l’accord conservé après un retrait ne couvre pas une réinstallation.
 
-  **Reste du lot 2 :** migrer TMDB sur cet adaptateur (2b : découverte, identifiants, bandes-annonces, personnes à exprimer en déclarations ou primitives justifiées), puis MusicBrainz (2c, décision du propriétaire).
+- **Lot 2b — TMDB sur l’adaptateur générique (en cours, Refs #3).**
+  - **0.0.108, contrats :** découverte et rangées, personnes, affiches, routes d’identifiants et liens vidéo sont des déclarations du paquet (`minCore` 0.0.108), exécutées par `server/provider_generic_catalogue.go`. Ils sont prouvés avec le paquet d’exemple contre la source fictive.
+  - **À faire :**
+    - porter le module TMDB sur `metadata.http.v1` et ces déclarations ;
+    - préparer la migration officielle avec une clé de test. Elle doit s’appuyer sur la signature autorisée et la propriété enregistrée du module (`provider_modules`), sans ouvrir `mosaune.*` aux paquets communautaires. Elle ne doit réactiver ni un paquet retiré, ni un paquet désactivé, ni un choix explicite ;
+    - signer le paquet officiel (propriétaire) ;
+    - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.
+- **Lot 2c :** MusicBrainz (décision du propriétaire).
 
 ## Décisions du propriétaire (30 novembre 2026)
 
