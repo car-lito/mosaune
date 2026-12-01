@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"strings"
 )
 
 // GenericAdapter is the profile run by the host's generic metadata adapter
@@ -65,6 +66,10 @@ func ValidateGeneric(m Manifest, core string) error {
 		kinds[k] = true
 	}
 	d := m.Descriptor
+	// The mosaune.* namespace belongs to official modules (as for local imports).
+	if strings.HasPrefix(d.ID, "mosaune.") {
+		return errors.New("L’identifiant de module mosaune.* est réservé aux modules officiels.")
+	}
 	if len(d.Dependencies) != 0 || len(d.Capabilities) != 3 {
 		return invalid
 	}

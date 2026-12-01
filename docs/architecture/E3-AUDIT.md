@@ -78,6 +78,10 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
 
   Preuve (`provider_package_host_test.go`) : le paquet réel `extension-kit/examples/provider`, signé d’une clé de test, est installé par les routes normales, autorisé, configuré, puis cherché et identifié (fiche, participants, affiche) contre une source fictive locale. Mise à jour, restauration, langue déclarée, désactivation pendant un appel, redémarrage et retrait sont couverts ; TMDB n’est pas touché.
 
+  **0.0.106 (revue) :**
+  - chaque module appartient durablement à un fournisseur, et l’installateur refuse toute collision dans la transaction ;
+  - une adresse de source nouvelle ou modifiée retire l’accord réseau jusqu’à un nouvel accord. Le lot 3 affinera ce retrait par source.
+
   **Reste du lot 2 :** migrer TMDB sur cet adaptateur (2b : découverte, identifiants, bandes-annonces, personnes à exprimer en déclarations ou primitives justifiées), puis MusicBrainz (2c, décision du propriétaire).
 
 ## Décisions du propriétaire (30 novembre 2026)

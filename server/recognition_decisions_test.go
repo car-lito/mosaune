@@ -288,7 +288,7 @@ func TestRecognitionDecisionsMigrationAndCompletion(t *testing.T) {
 		t.Fatal("removed factory recognizer recreated")
 	}
 	var v int
-	if err = next.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 53 {
+	if err = next.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != catalogSchemaVersion {
 		t.Fatal(v, err)
 	}
 	// Disabled while completing: nothing written.

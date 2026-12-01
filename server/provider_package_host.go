@@ -1,11 +1,14 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"mosaune/extensionkit/authorization"
 	"mosaune/extensionkit/configuration"
 	"mosaune/extensionkit/packageformat"
@@ -171,11 +174,15 @@ func (h providerPackageHost) commit(ctx context.Context, tx *sql.Tx, pack, curre
 		return err
 	}
 	if stored != current.Checksum { // empty on both sides when nothing is installed
-
 		return errProviderPackageChanged
 	}
 	if rollback && previous != pack.Checksum {
 		return errors.New("Version précédente modifiée ou absente.")
+	}
+	// The module identity belongs to one provider for good: its registry entry,
+	// settings, keys and consents must never be taken by another package.
+	if err = h.claimModule(ctx, tx, pack.Manifest.Descriptor.ID); err != nil {
+		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO provider_packages(id,archive,checksum,previous,previous_checksum) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET archive=excluded.archive,checksum=excluded.checksum,previous=excluded.previous,previous_checksum=excluded.previous_checksum`, h.provider, pack.Archive, pack.Checksum, current.Archive, current.Checksum)
 	if err == nil {
@@ -191,7 +198,158 @@ func (h providerPackageHost) commit(ctx context.Context, tx *sql.Tx, pack, curre
 	if err == nil {
 		err = (authorization.SQLStore{DB: tx}).Register(ctx, pack.Manifest.Descriptor)
 	}
+	// A consent covers the origins it was given for. Until per-source consent
+	// (E3 lot 3), any new or changed origin withdraws the whole grant.
+	if err == nil && current.Checksum != "" && networkWidened(current.Manifest, pack.Manifest) {
+		err = revokeServiceAccess(ctx, tx, pack.Manifest.Descriptor.ID)
+	}
 	return err
+}
+
+var errModuleTaken = errors.New("Ce module appartient à un autre fournisseur ou composant de Mosaune. Le paquet est refusé.")
+
+// claimModule binds the module to this provider, or refuses when the
+// identity belongs to another provider or to any other registered module.
+func (h providerPackageHost) claimModule(ctx context.Context, tx *sql.Tx, module string) error {
+	var owner string
+	err := tx.QueryRowContext(ctx, `SELECT provider FROM provider_modules WHERE module=?`, module).Scan(&owner)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if err == nil {
+		if owner != h.provider {
+			return errModuleTaken
+		}
+		return nil
+	}
+	// Unbound: no registry entry may already use this identity.
+	s, err := (registry.SQLStore{DB: tx}).Load(ctx)
+	if err != nil {
+		return err
+	}
+	if _, ok := registryEntryFor(s, module); ok {
+		return errModuleTaken
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO provider_modules(module,provider) VALUES(?,?)`, module, h.provider)
+	return err
+}
+
+// networkWidened reports a destination the previous package did not declare.
+func networkWidened(old, next packageformat.Manifest) bool {
+	if next.Transport == nil {
+		return false
+	}
+	known := map[string]bool{}
+	if old.Transport != nil {
+		for _, s := range old.Transport.Sources {
+			known[s.BaseURL] = true
+		}
+	}
+	for _, s := range next.Transport.Sources {
+		if !known[s.BaseURL] {
+			return true
+		}
+	}
+	return false
+}
+
+func revokeServiceAccess(ctx context.Context, tx *sql.Tx, owner string) error {
+	store := authorization.SQLStore{DB: tx}
+	state, err := store.Read(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if len(state.Granted) == 0 {
+		return nil
+	}
+	return store.Apply(ctx, owner, authorization.Patch{Revision: &state.Revision})
+}
+
+// archiveModuleID reads the module identity of a stored archive (already
+// authenticated when it was installed).
+func archiveModuleID(raw []byte) string {
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return ""
+	}
+	for _, f := range z.File {
+		if f.Name != "extension.json" || f.UncompressedSize64 > 64<<10 {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			return ""
+		}
+		var m struct {
+			Module struct {
+				ID string `json:"id"`
+			} `json:"module"`
+		}
+		err = json.NewDecoder(io.LimitReader(r, 64<<10)).Decode(&m)
+		r.Close()
+		if err == nil {
+			return m.Module.ID
+		}
+	}
+	return ""
+}
+
+// Schema 54: provider_modules records which provider owns each provider
+// module identity. Kept after removal, like the module's settings and
+// consents. Existing packages (current and previous) are bound to their
+// provider; TMDB's module is bound even when its package was removed.
+func migrateProviderModules(db *sql.DB) error {
+	var v int
+	if e := db.QueryRow("PRAGMA user_version").Scan(&v); e != nil {
+		return e
+	}
+	if v >= 54 {
+		return nil
+	}
+	ctx := context.Background()
+	tx, e := db.BeginTx(ctx, nil)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS provider_modules(module TEXT PRIMARY KEY,provider TEXT NOT NULL)`); e != nil {
+		return e
+	}
+	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO provider_modules(module,provider) VALUES(?, 'tmdb')`, tmdbConfigurationOwner); e != nil {
+		return e
+	}
+	rows, e := tx.QueryContext(ctx, `SELECT id,archive,COALESCE(previous,x'') FROM provider_packages ORDER BY id`)
+	if e != nil {
+		return e
+	}
+	type binding struct{ module, provider string }
+	bindings := []binding{}
+	for rows.Next() {
+		var id string
+		var archive, previous []byte
+		if e = rows.Scan(&id, &archive, &previous); e != nil {
+			rows.Close()
+			return e
+		}
+		for _, raw := range [][]byte{archive, previous} {
+			if module := archiveModuleID(raw); module != "" {
+				bindings = append(bindings, binding{module, id})
+			}
+		}
+	}
+	rows.Close()
+	if e = rows.Err(); e != nil {
+		return e
+	}
+	for _, b := range bindings {
+		if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO provider_modules(module,provider) VALUES(?,?)`, b.module, b.provider); e != nil {
+			return e
+		}
+	}
+	if _, e = tx.ExecContext(ctx, "PRAGMA user_version=54"); e != nil {
+		return e
+	}
+	return tx.Commit()
 }
 
 // install checks the expected state, starts the candidate module (startup

@@ -34,15 +34,16 @@ func TestGenericProviderProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*f.Manifest){
-		"other adapter":  func(m *f.Manifest) { m.Adapter = "tmdb.v1" },
-		"no declaration": func(m *f.Manifest) { m.Provider = nil },
-		"old core":       func(m *f.Manifest) { m.MinCore = "0.0.104" },
-		"bad identity":   func(m *f.Manifest) { m.Provider.ID = "Exemple" },
-		"music":          func(m *f.Manifest) { m.Provider.Kinds = []string{"music"} },
-		"duplicate kind": func(m *f.Manifest) { m.Provider.Kinds = []string{"films", "films"} },
-		"no kind":        func(m *f.Manifest) { m.Provider.Kinds = nil },
-		"plain website":  func(m *f.Manifest) { m.Provider.Website = "http://exemple.invalid" },
-		"dependency":     func(m *f.Manifest) { m.Descriptor.Dependencies = []string{"autre.module"} },
+		"other adapter":   func(m *f.Manifest) { m.Adapter = "tmdb.v1" },
+		"no declaration":  func(m *f.Manifest) { m.Provider = nil },
+		"old core":        func(m *f.Manifest) { m.MinCore = "0.0.104" },
+		"bad identity":    func(m *f.Manifest) { m.Provider.ID = "Exemple" },
+		"music":           func(m *f.Manifest) { m.Provider.Kinds = []string{"music"} },
+		"duplicate kind":  func(m *f.Manifest) { m.Provider.Kinds = []string{"films", "films"} },
+		"no kind":         func(m *f.Manifest) { m.Provider.Kinds = nil },
+		"plain website":   func(m *f.Manifest) { m.Provider.Website = "http://exemple.invalid" },
+		"official module": func(m *f.Manifest) { m.Descriptor.ID = "mosaune.tmdb-search" },
+		"dependency":      func(m *f.Manifest) { m.Descriptor.Dependencies = []string{"autre.module"} },
 		"missing details": func(m *f.Manifest) {
 			m.Descriptor.Capabilities = []string{f.HealthCapability, "metadata.search.v1", "metadata.video-catalog.v1"}
 		},

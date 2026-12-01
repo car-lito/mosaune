@@ -455,3 +455,186 @@ func TestPackageTrustIsExplicit(t *testing.T) {
 		t.Fatal("package installed under another provider identity")
 	}
 }
+
+// A module identity belongs to one provider for good (owner review of
+// 0.0.105): neither another package nor a validator that lets the name
+// through can take the registry entry, settings, keys or consents of
+// another module. The check runs in the write transaction.
+func TestModuleIdentityIsOwned(t *testing.T) {
+	c, _ := testCatalog(t)
+	ctx := context.Background()
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	c.packageTrust = func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }
+	h, token := handlerFor(t, c, "video")
+	registered := func(id string) registry.Entry {
+		s, _ := (registry.SQLStore{DB: c.db}).Load(ctx)
+		e, _ := registryEntryFor(s, id)
+		return e
+	}
+	tmdbBefore := registered(tmdbConfigurationOwner)
+	// The official namespace is refused by the generic profile.
+	official := exampleManifest(t, "1.0.0")
+	official.Descriptor.ID = tmdbConfigurationOwner
+	if err := f.ValidateGeneric(official, version); err == nil {
+		t.Fatal("official module name accepted")
+	}
+	// Even through a profile that lets it pass, the transaction refuses it.
+	code, _ := os.ReadFile("../extension-kit/examples/provider/module-1.0.0.wasm")
+	loose := func(m f.Manifest, core string) error { return nil }
+	raw, err := f.CreateWith(official, code, key, loose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stolen, _, err := f.ParseSigned(raw, []ed25519.PublicKey{pub}, version, loose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thief := providerPackageHost{db: c.db, provider: "exemple", validate: loose, keys: c.providerTrust}
+	tx, _ := c.db.BeginTx(ctx, nil)
+	err = thief.commit(ctx, tx, stolen, f.Package{}, false, false)
+	tx.Rollback()
+	if !errors.Is(err, errModuleTaken) || registered(tmdbConfigurationOwner).CodeSHA256 != tmdbBefore.CodeSHA256 {
+		t.Fatal("TMDB module taken", err)
+	}
+	// Two providers cannot share a module: the second is refused, the first
+	// keeps its package, even after its removal (settings and keys remain).
+	first := exampleArchive(t, key, "1.0.0")
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", first.Archive, first.Checksum, ""); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	other := exampleManifest(t, "1.0.0")
+	other.Provider.ID = "autre"
+	copied := signExample(t, key, other)
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", copied.Archive, copied.Checksum, ""); w.Code != 409 || c.provider("autre") != nil {
+		t.Fatal("module shared by two providers", w.Code, w.Body.String())
+	}
+	if err = c.provider("exemple").(*genericProvider).removePackage(ctx, first.Checksum); err != nil {
+		t.Fatal(err)
+	}
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", copied.Archive, copied.Checksum, ""); w.Code != 409 {
+		t.Fatal("removed provider's module taken", w.Code, w.Body.String())
+	}
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", first.Archive, first.Checksum, ""); w.Code != 201 {
+		t.Fatal("owner cannot reinstall", w.Code, w.Body.String())
+	}
+}
+
+// An update or restoration that adds or changes a network origin withdraws
+// the consent (owner review of 0.0.105): nothing is sent to the new origin
+// until the administrator grants access again.
+func TestChangedSourceWithdrawsConsent(t *testing.T) {
+	c, _ := testCatalog(t)
+	ctx := context.Background()
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	c.packageTrust = func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }
+	h, token := handlerFor(t, c, "video")
+	first := exampleArchive(t, key, "1.0.0")
+	same := exampleArchive(t, key, "1.1.0")
+	moved := exampleManifest(t, "1.1.0")
+	for i := range moved.Transport.Sources {
+		if moved.Transport.Sources[i].Format == "json" {
+			moved.Transport.Sources[i].BaseURL = "https://other.exemple.invalid"
+		}
+	}
+	next := signExample(t, key, moved)
+	install := func(pack f.Package, previous string) {
+		t.Helper()
+		if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", pack.Archive, pack.Checksum, previous); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	install(first, "")
+	p := c.provider("exemple").(*genericProvider)
+	source := &fictionalSource{token: "jeton-fictif-42"}
+	p.client.Transport = source
+	if err := p.setProviderEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	grant := func() {
+		t.Helper()
+		access := p.ServiceAccess()
+		state, err := access.read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = access.apply(ctx, authorization.Patch{Revision: &state.Revision, Granted: state.Requested}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grant()
+	if w := call(t, h, "PUT", "/api/v1/extensions/"+exampleModule+"/configuration", token, map[string]any{"values": map[string]string{"jeton": source.token}}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	search := func() error {
+		_, err := p.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Lumière"})
+		return err
+	}
+	// Same origins, update then restoration: the consent is kept.
+	install(same, first.Checksum)
+	if err := search(); err != nil {
+		t.Fatal("consent lost without a new origin", err)
+	}
+	if w := call(t, h, "POST", "/api/v1/provider-packages/exemple/rollback", token, map[string]string{"checksum": same.Checksum, "previousChecksum": first.Checksum}); w.Code != 204 {
+		t.Fatal("rollback", w.Code, w.Body.String())
+	}
+	if err := search(); err != nil {
+		t.Fatal("consent lost by a restoration without a new origin", err)
+	}
+	// A new origin: refused before any request, until granted again.
+	install(next, first.Checksum)
+	if err := search(); !errors.Is(err, errProviderAccessDenied) || source.seen("other.exemple.invalid") {
+		t.Fatal("new origin used under old consent", err, source.requests)
+	}
+	grant()
+	// The fictional source does not serve this origin: only the attempt counts.
+	if err := search(); errors.Is(err, errProviderAccessDenied) || !source.seen("other.exemple.invalid") {
+		t.Fatal("new consent", err)
+	}
+	// Restoring the previous origin is also a change: consent withdrawn again.
+	if w := call(t, h, "POST", "/api/v1/provider-packages/exemple/rollback", token, map[string]string{"checksum": next.Checksum, "previousChecksum": first.Checksum}); w.Code != 204 {
+		t.Fatal("rollback", w.Code, w.Body.String())
+	}
+	if err := search(); !errors.Is(err, errProviderAccessDenied) {
+		t.Fatal("restored origin used under the newer consent", err)
+	}
+}
+
+// Schema 54 binds existing provider modules (current and previous packages)
+// to their provider, and TMDB's module even without its package.
+func TestProviderModulesMigration(t *testing.T) {
+	c, dir := testCatalog(t)
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	c.packageTrust = func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }
+	h, token := handlerFor(t, c, "video")
+	first := exampleArchive(t, key, "1.0.0")
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", first.Archive, first.Checksum, ""); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if _, err := c.db.Exec(`DROP TABLE provider_modules; PRAGMA user_version=53`); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.close(); err != nil {
+		t.Fatal(err)
+	}
+	testPackageTrust = c.packageTrust
+	next, err := openCatalog(dir)
+	testPackageTrust = nil
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { next.close() })
+	owners := map[string]string{}
+	rows, err := next.db.Query(`SELECT module,provider FROM provider_modules`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var m, p string
+		_ = rows.Scan(&m, &p)
+		owners[m] = p
+	}
+	rows.Close()
+	if owners[exampleModule] != "exemple" || owners[tmdbConfigurationOwner] != "tmdb" {
+		t.Fatal("bindings", owners)
+	}
+}

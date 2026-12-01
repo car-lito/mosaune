@@ -1,3 +1,14 @@
+## 0.0.106 — identité des modules et accord réseau (E3, lot 2a)
+
+Corrections de la 0.0.105 demandées par la revue, avant la migration de TMDB.
+- **Identité des modules.** Un paquet signé pouvait déclarer le module d’un autre fournisseur (par exemple `mosaune.tmdb-search`) et remplacer son code dans le registre. Désormais :
+  - une table `provider_modules` (schéma 54) lie durablement chaque module à son fournisseur, y compris après un retrait, puisque réglages, clés et accords sont conservés ;
+  - dans la transaction d’écriture, l’installateur refuse un module lié à un autre fournisseur, ou déjà inscrit au registre sans lien, par exemple un composant ;
+  - le profil générique refuse aussi l’espace de noms officiel `mosaune.*`. La migration lie les paquets existants, version précédente comprise, et le module de TMDB.
+- **Accord réseau.** Une mise à jour pouvait changer l’adresse d’une source en gardant l’accord donné pour l’ancienne. Désormais, toute adresse nouvelle ou modifiée, lors d’une mise à jour ou d’une restauration, retire l’accord dans la même transaction. Rien n’est envoyé à la nouvelle adresse avant un nouvel accord. Les mêmes adresses conservent l’accord. Les accords par source viendront avec le lot 3.
+- Tests : reproductions de la revue (prise du module TMDB même avec un profil permissif, module partagé par deux fournisseurs, avant et après retrait, changement d’adresse) ; adresses inchangées ; restauration ; migration 54.
+- Non essayé dans le navigateur.
+
 ## 0.0.105 — adaptateur générique des fournisseurs (E3, lot 2a)
 
 - **Adaptateur générique `metadata.v1`** (`server/provider_generic.go`) : un fournisseur inconnu du serveur fonctionne depuis les seules déclarations de son paquet signé (identité, types servis, module, réglages, sources, images). Aucun code du serveur ne nomme ce fournisseur ; le code de test du lot 1 est retiré.

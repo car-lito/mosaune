@@ -26,6 +26,10 @@ L’hôte ajoute lui-même la clé (champ secret déclaré par la source), appli
 - mises à jour, restauration et retrait passent par l’installateur générique (`/api/v1/provider-packages/{id}/…`). Un changement de paquet annule les appels en cours ;
 - au redémarrage, chaque paquet installé non réservé est recomposé. Un paquet illisible ou dont la clé n’est plus reconnue reste visible mais indisponible. La liste `MOSAUNE_PROVIDERS` ne concerne que les adaptateurs approuvés.
 
+**Protections (0.0.106), pour tous les paquets fournisseurs :**
+- un module appartient durablement à un seul fournisseur (`provider_modules`). Dans la transaction d’écriture, l’installateur refuse un module lié à un autre fournisseur, ou déjà inscrit au registre sans lien. Le profil générique refuse en plus `mosaune.*` ;
+- une mise à jour ou une restauration qui ajoute ou modifie une adresse de source retire l’accord réseau. Il faut un nouvel accord de l’administrateur, jusqu’aux accords par source du lot 3.
+
 Preuve : `server/provider_package_host_test.go`, avec le module réel et le manifeste de `extension-kit/examples/provider`, servi par une source fictive locale.
 
 ## Installateur générique des paquets — 0.0.103
