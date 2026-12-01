@@ -145,7 +145,7 @@ func (a providerServiceAccess) load(ctx context.Context) error {
 }
 
 func (c *catalog) authorizationFor(owner string) (providerServiceAccess, bool) {
-	for _, provider := range c.providers {
+	for _, provider := range c.metadataProviders() {
 		if managed, ok := provider.(MetadataAuthorizationProvider); ok {
 			access := managed.ServiceAccess()
 			if access.owner == owner {

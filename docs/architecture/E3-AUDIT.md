@@ -69,7 +69,16 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   
   **0.0.104 :** l’état attendu (paquet installé, version précédente) est relu dans la transaction d’écriture, avant toute modification. Une opération concurrente fait donc refuser l’écriture, sans dépendre d’un verrou propre à l’adaptateur.
   
-  **Limite :** l’adaptateur de ce second fournisseur est encore un code de test. L’indépendance sera prouvée seulement avec le lot 2.
+  **Limite (levée en 0.0.105) :** l’adaptateur de ce second fournisseur était un code de test.
+
+- **Lot 2a — adaptateur générique `metadata.v1` (0.0.105).** `server/provider_generic.go` exécute un fournisseur depuis les seules déclarations de son paquet : identité, types servis, module, réglages, sources de transport et source d’images. Le code de test du lot 1 est retiré.
+  - Le module ne parle au réseau que par `metadata.http.v1/get` sur une source JSON déclarée ; l’hôte ajoute la clé, borne la requête et le nombre d’appels.
+  - Les résultats sont validés par les contrats versionnés, puis recopiés champ par champ ; provenance et adresses d’images sont écrites par l’hôte.
+  - Un fournisseur inconnu s’installe par `/api/v1/provider-package-installs/…` et rejoint la composition en pause, accès réseau refusé jusqu’à l’accord de l’administrateur. Il est recomposé au redémarrage.
+
+  Preuve (`provider_package_host_test.go`) : le paquet réel `extension-kit/examples/provider`, signé d’une clé de test, est installé par les routes normales, autorisé, configuré, puis cherché et identifié (fiche, participants, affiche) contre une source fictive locale. Mise à jour, restauration, langue déclarée, désactivation pendant un appel, redémarrage et retrait sont couverts ; TMDB n’est pas touché.
+
+  **Reste du lot 2 :** migrer TMDB sur cet adaptateur (2b : découverte, identifiants, bandes-annonces, personnes à exprimer en déclarations ou primitives justifiées), puis MusicBrainz (2c, décision du propriétaire).
 
 ## Décisions du propriétaire (30 novembre 2026)
 

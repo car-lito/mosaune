@@ -40,3 +40,8 @@ export function providerRoute(id:string, action:'state'|'runtime'):string {
 export function providerPackageRoute(id:string, action?:'preview'|'install'|'rollback'):string {
  return 'provider-packages/'+encodeURIComponent(id)+(action?'/'+action:'');
 }
+// A provider unknown to the server: its signed package names it (generic adapter).
+export const NEW_PROVIDER='';
+export function newProviderPackageRoute(action:'preview'|'install'):string {
+ return 'provider-package-installs/'+action;
+}

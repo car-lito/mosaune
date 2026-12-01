@@ -26,7 +26,7 @@ type providerManagement struct {
 func (c *catalog) providerManagementRoutes(mux *secureMux) {
 	mux.HandleFunc("GET /api/v1/metadata/provider-management", func(w http.ResponseWriter, r *http.Request) {
 		result := []providerManagement{}
-		for _, p := range c.providers {
+		for _, p := range c.metadataProviders() {
 			info := p.Info()
 			item := providerManagement{ID: info.ID, Name: info.Name, Enabled: providerEnabled(p), Available: providerAvailable(p)}
 			_, item.Activation = p.(providerStateManager)

@@ -72,7 +72,7 @@ const metadataPending = `m.available=1 AND COALESCE(json_extract(d.data,'$.provi
 
 func (c *catalog) queueProviders(ctx context.Context, allowed func(string) bool) map[string]MetadataProvider {
 	providers := map[string]MetadataProvider{}
-	for _, p := range c.providers {
+	for _, p := range c.metadataProviders() {
 		info := p.Info()
 		if !providerAvailable(p) {
 			continue

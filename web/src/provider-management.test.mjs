@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {providerStatus,providerRoute,providerPackageRoute,providerSettingsView,outsideSettingsChange,arrivingSettings,attributionLogo} from './provider-management.ts';
+import {providerStatus,providerRoute,providerPackageRoute,newProviderPackageRoute,providerSettingsView,outsideSettingsChange,arrivingSettings,attributionLogo} from './provider-management.ts';
 import {readFileSync} from 'node:fs';
 
 test('attribution logos are declared by the provider and served locally',()=>{
@@ -51,4 +51,7 @@ test('all provider actions address the selected adapter without interpreting pat
  assert.equal(providerPackageRoute('another-source','install'),'provider-packages/another-source/install');
  assert.equal(providerPackageRoute('a/b?c','rollback'),'provider-packages/a%2Fb%3Fc/rollback');
  assert.equal(providerPackageRoute('another-source'),'provider-packages/another-source');
+ // A new provider is named by its own signed package, never by the client.
+ assert.equal(newProviderPackageRoute('preview'),'provider-package-installs/preview');
+ assert.equal(newProviderPackageRoute('install'),'provider-package-installs/install');
 });

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"io"
@@ -21,7 +22,7 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 	mux.HandleFunc("GET /api/v1/provider-packages", func(w http.ResponseWriter, r *http.Request) {
 		// Discovery is based on implemented contracts, never a manifest claim.
 		managers := []map[string]string{}
-		for _, p := range c.providers {
+		for _, p := range c.metadataProviders() {
 			if _, ok := p.(metadataPackageProvider); ok {
 				info := p.Info()
 				managers = append(managers, map[string]string{"id": info.ID, "name": info.Name})
@@ -44,6 +45,11 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 	for _, action := range []string{"preview", "install"} {
 		mux.HandleFunc("POST /api/v1/provider-packages/{provider}/"+action, func(w http.ResponseWriter, r *http.Request) {
 			c.providerPackageUpload(w, r, action == "install")
+		})
+	}
+	for _, action := range []string{"preview", "install"} {
+		mux.HandleFunc("POST /api/v1/provider-package-installs/"+action, func(w http.ResponseWriter, r *http.Request) {
+			c.newProviderPackageUpload(w, r, action == "install")
 		})
 	}
 	mux.HandleFunc("POST /api/v1/provider-packages/{provider}/rollback", func(w http.ResponseWriter, r *http.Request) {
@@ -91,16 +97,81 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 	})
 }
 
+func readProviderArchive(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, packageformat.MaxArchive))
+	if err != nil {
+		problem(w, 400, "Paquet illisible ou trop volumineux (9 Mio maximum).")
+		return nil, false
+	}
+	return raw, true
+}
+
 func (c *catalog) providerPackageUpload(w http.ResponseWriter, r *http.Request, install bool) {
 	p := c.packageProvider(w, r)
 	if p == nil {
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, packageformat.MaxArchive))
-	if err != nil {
-		problem(w, 400, "Paquet illisible ou trop volumineux (9 Mio maximum).")
+	raw, ok := readProviderArchive(w, r)
+	if !ok {
 		return
 	}
+	if install {
+		c.extensionMu.Lock()
+		defer c.extensionMu.Unlock()
+	}
+	c.packageUpload(w, r, p, raw, install, nil)
+}
+
+// newProviderPackageUpload installs a provider that no adapter serves yet: a
+// package of the generic profile, signed by a trusted key, names its own
+// provider. That name must not belong to an approved adapter. After a
+// successful installation the provider joins the composition, paused.
+func (c *catalog) newProviderPackageUpload(w http.ResponseWriter, r *http.Request, install bool) {
+	raw, ok := readProviderArchive(w, r)
+	if !ok {
+		return
+	}
+	trusted := []ed25519.PublicKey{}
+	for _, k := range c.providerTrust() {
+		trusted = append(trusted, k.Key)
+	}
+	pack, _, err := packageformat.ParseSigned(raw, trusted, version, packageformat.ValidateGeneric)
+	if err != nil {
+		problem(w, 400, err.Error())
+		return
+	}
+	id := pack.Manifest.Provider.ID
+	if reservedProviderIDs()[id] {
+		problem(w, 409, "Cet identifiant de fournisseur est réservé à un adaptateur de Mosaune.")
+		return
+	}
+	if install {
+		c.extensionMu.Lock()
+		defer c.extensionMu.Unlock()
+	}
+	var p metadataPackageProvider
+	var fresh *genericProvider
+	if existing := c.provider(id); existing != nil {
+		generic, ok := existing.(*genericProvider)
+		if !ok {
+			problem(w, 409, "Cet identifiant de fournisseur est déjà utilisé.")
+			return
+		}
+		p = generic
+	} else {
+		fresh = newGenericProvider(c, id)
+		p = fresh
+	}
+	c.packageUpload(w, r, p, raw, install, func() {
+		if fresh != nil {
+			c.addGenericProvider(fresh)
+		}
+	})
+}
+
+// packageUpload previews or installs an archive for p. Installation callers
+// hold extensionMu.
+func (c *catalog) packageUpload(w http.ResponseWriter, r *http.Request, p metadataPackageProvider, raw []byte, install bool, installed func()) {
 	pack, err := p.parseProviderPackage(raw)
 	if err != nil {
 		problem(w, 400, err.Error())
@@ -116,18 +187,31 @@ func (c *catalog) providerPackageUpload(w http.ResponseWriter, r *http.Request, 
 			problem(w, 409, "Une mise à jour doit avoir une version supérieure. Pour revenir en arrière, utilisez Restaurer la version précédente.")
 			return
 		}
-		sendJSON(w, 200, map[string]any{"package": pack, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": c.serviceViews(pack.Manifest.Descriptor)})
+		services := c.serviceViews(pack.Manifest.Descriptor)
+		if generic, ok := p.(*genericProvider); ok {
+			// The candidate's own declarations, even before it is composed.
+			services = generic.accessFor(pack.Manifest).services
+			if services == nil {
+				services = []extensionServiceView{}
+			}
+		}
+		provider := ""
+		if pack.Manifest.Provider != nil {
+			provider = pack.Manifest.Provider.ID
+		}
+		sendJSON(w, 200, map[string]any{"package": pack, "provider": provider, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": services})
 		return
 	}
 	if r.Header.Get("X-Mosaune-Package-Checksum") != pack.Checksum {
 		problem(w, 409, "Le paquet a changé. Vérifiez-le de nouveau.")
 		return
 	}
-	c.extensionMu.Lock()
-	defer c.extensionMu.Unlock()
 	if err := p.installPackage(r.Context(), pack, r.Header.Get("X-Mosaune-Previous-Checksum"), false); err != nil {
 		problem(w, 409, err.Error())
 		return
+	}
+	if installed != nil {
+		installed()
 	}
 	sendJSON(w, 201, pack)
 }

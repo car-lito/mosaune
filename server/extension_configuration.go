@@ -30,7 +30,7 @@ func (c *catalog) configurationForContext(ctx context.Context, id string) (confi
 	if acquisitionconfig.ReservedOwner(id) {
 		return configurationBinding{}, false
 	}
-	for _, provider := range c.providers {
+	for _, provider := range c.metadataProviders() {
 		if configurable, ok := provider.(MetadataConfigurationProvider); ok && configurable.ConfigurationOwner() == id {
 			binding, err := configurable.Configuration(ctx)
 			if err == nil {

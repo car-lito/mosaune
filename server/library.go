@@ -71,7 +71,12 @@ type catalog struct {
 	customPosterMu      sync.Mutex
 	requestMu           sync.Mutex
 	requestScans        map[string]time.Time
-	providers           []MetadataProvider
+	// providers is the composition; read it through metadataProviders(). A
+	// provider package installed at runtime is added under providersMu.
+	providersMu sync.RWMutex
+	providers   []MetadataProvider
+	// packageTrust replaces the official signing key in tests only.
+	packageTrust func() []trustedKey
 }
 
 func openCatalog(dir string) (*catalog, error) {
@@ -347,7 +352,7 @@ func openCatalogWithComposition(dir string, factories []metadataProviderFactory,
 		db.Close()
 		return nil, e
 	}
-	c := &catalog{db: db, authRead: reader, dataDir: dir}
+	c := &catalog{db: db, authRead: reader, dataDir: dir, packageTrust: testPackageTrust}
 	if c.accountCount() == 0 {
 		c.auth.code = rand.Text()
 	}
@@ -670,7 +675,7 @@ func (c *catalog) close() error {
 		call.cancel(context.Canceled)
 	}
 	c.recognition.mu.Unlock()
-	providerErr := closeMetadataProviders(c.providers)
+	providerErr := closeMetadataProviders(c.metadataProviders())
 	if c.authRead != nil {
 		_ = c.authRead.Close()
 	}

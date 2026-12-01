@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "Source d’exemple",
+  "publisher": "Exemple contributeur",
+  "description": "Source fictive locale de démonstration : aucun service réel.",
+  "minCore": "0.0.105",
+  "adapter": "metadata.v1",
+  "provider": {
+    "id": "exemple",
+    "kinds": ["films"],
+    "website": "https://exemple.invalid",
+    "attribution": "Données fictives de démonstration.",
+    "images": "images"
+  },
+  "module": {
+    "id": "org.exemple.provider",
+    "version": "0.0.0",
+    "capabilities": ["system.health.v1", "metadata.search.v1", "metadata.video-details.v1"],
+    "services": [{"name": "metadata.http.v1", "operations": ["get"]}]
+  },
+  "settings": {
+    "version": 1,
+    "title": "Source d’exemple",
+    "fields": [
+      {"id": "jeton", "label": "Jeton de la source", "type": "secret", "minLength": 8, "maxLength": 200, "format": "token"},
+      {"id": "langue", "label": "Langue des fiches", "type": "select", "options": [{"value": "fr-FR", "label": "Français"}, {"value": "en-US", "label": "Anglais"}]}
+    ]
+  },
+  "transport": {
+    "version": 1,
+    "language": "fr-FR",
+    "region": "FR",
+    "languageSetting": "langue",
+    "sources": [
+      {"id": "catalogue", "baseURL": "https://catalogue.exemple.invalid", "format": "json", "maxBytes": 65536, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0, "credential": "jeton", "auth": "bearer"},
+      {"id": "images", "baseURL": "https://images.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0}
+    ]
+  }
+}

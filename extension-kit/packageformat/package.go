@@ -29,6 +29,7 @@ type Manifest struct {
 	Identifiers []metadata.IdentifierRoute `json:"identifiers,omitempty"`
 	Transport   *transport.Profile         `json:"transport,omitempty"`
 	Discovery   *discovery.Surface         `json:"discovery,omitempty"`
+	Provider    *ProviderDeclaration       `json:"provider,omitempty"`
 	Schema      int                        `json:"schema"`
 	Name        string                     `json:"name"`
 	Publisher   string                     `json:"publisher"`
@@ -92,7 +93,7 @@ func (m Manifest) ValidateCommon(core string) error {
 // Validate applies the common checks and the TMDB pilot profile (tmdb.v1).
 func (m Manifest) Validate(core string) error {
 	invalid := errIncompatible
-	if m.ValidateCommon(core) != nil || m.Publisher != "Mosaune" || m.Adapter != "tmdb.v1" {
+	if m.ValidateCommon(core) != nil || m.Publisher != "Mosaune" || m.Adapter != "tmdb.v1" || m.Provider != nil {
 		return invalid
 	}
 	// The first installed adapter is TMDB. Arbitrary domains, storage schemas and

@@ -156,7 +156,7 @@ func (c *catalog) credential(ctx context.Context, id string) string {
 }
 func (c *catalog) providerInfo(ctx context.Context) []ProviderInfo {
 	infos := []ProviderInfo{}
-	for _, p := range c.providers {
+	for _, p := range c.metadataProviders() {
 		info := p.Info()
 		info.Enabled = providerEnabled(p)
 		info.Available = providerAvailable(p)

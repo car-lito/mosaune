@@ -16,7 +16,7 @@ type providerRepositoryBinding struct {
 
 func (c *catalog) providerRepositoryBindings() ([]providerRepositoryBinding, error) {
 	bindings := []providerRepositoryBinding{}
-	for _, provider := range c.providers {
+	for _, provider := range c.metadataProviders() {
 		manager, ok := provider.(providerRepositoryManager)
 		if !ok {
 			continue

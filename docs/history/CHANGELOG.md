@@ -1,3 +1,15 @@
+## 0.0.105 — adaptateur générique des fournisseurs (E3, lot 2a)
+
+- **Adaptateur générique `metadata.v1`** (`server/provider_generic.go`) : un fournisseur inconnu du serveur fonctionne depuis les seules déclarations de son paquet signé (identité, types servis, module, réglages, sources, images). Aucun code du serveur ne nomme ce fournisseur ; le code de test du lot 1 est retiré.
+- Le module ne parle au réseau que par le service `metadata.http.v1` (`get` sur une source JSON déclarée). L’hôte ajoute la clé, borne chemin, paramètres, taille, délai et nombre d’appels (2 par recherche, 6 par fiche), et refuse la source d’images, la clé d’authentification dans les paramètres et toute autre opération.
+- Fiches validées par les contrats versionnés puis recopiées champ par champ ; provenance et adresses d’images écrites par l’hôte. Les bandes-annonces ne font pas encore partie de ce contrat.
+- Installation d’un nouveau fournisseur par `POST /api/v1/provider-package-installs/preview|install`. Il démarre en pause, accès réseau refusé jusqu’à l’accord de l’administrateur, et il est recomposé au redémarrage. Les identités `tmdb` et `musicbrainz` sont réservées. L’écran d’import propose « Nouveau fournisseur ».
+- `packageformat` : déclaration `provider` et profil `ValidateGeneric` (Mosaune 0.0.105 minimum). Le profil TMDB refuse cette déclaration ; ses paquets sont inchangés.
+- La liste des fournisseurs du catalogue est maintenant protégée, puisqu’un fournisseur peut y être ajouté pendant le fonctionnement.
+- Module de démonstration : recherche et fiches d’une source fictive (`*.exemple.invalid`) ; manifeste publié dans `extension-kit/examples/provider/manifest.json`.
+- Tests : parcours complet par les routes (aperçu, installation, activation, accès, réglages, recherche, identification avec affiche et participants, langue, mise à jour, restauration, désactivation pendant un appel, redémarrage, retrait) ; refus des requêtes non déclarées ; profil générique ; tests du lot 1 adaptés.
+- Reste du lot 2 : TMDB puis MusicBrainz sur cet adaptateur. Non essayé dans le navigateur.
+
 ## 0.0.104 — installateur générique : état revérifié à l’écriture (E3, lot 1)
 
 - Correction de la 0.0.103 : l’état attendu (paquet installé, version précédente pour une restauration) était vérifié avant de préparer le module, mais pas de nouveau au moment d’écrire. Une installation pouvait donc écraser un paquet enregistré entre-temps par une autre opération, sans conflit et sans garder de version précédente.

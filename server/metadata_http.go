@@ -11,8 +11,15 @@ import (
 	"time"
 )
 
+// metadataProviders returns a snapshot of the composition.
+func (c *catalog) metadataProviders() []MetadataProvider {
+	c.providersMu.RLock()
+	defer c.providersMu.RUnlock()
+	return append([]MetadataProvider(nil), c.providers...)
+}
+
 func (c *catalog) provider(id string) MetadataProvider {
-	for _, p := range c.providers {
+	for _, p := range c.metadataProviders() {
 		if p.Info().ID == id {
 			return p
 		}

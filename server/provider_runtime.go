@@ -38,7 +38,7 @@ func nilProvider(p metadataProviderRuntime) bool {
 }
 
 func (c *catalog) startMetadataProviders(ctx context.Context, factories []metadataProviderFactory) error {
-	if len(c.providers) != 0 {
+	if len(c.metadataProviders()) != 0 {
 		return errors.New("Les fournisseurs sont déjà démarrés.")
 	}
 	if err := validateProviderFactories(factories); err != nil {
@@ -64,12 +64,35 @@ func (c *catalog) startMetadataProviders(ctx context.Context, factories []metada
 			return fail(fmt.Errorf("Démarrage du fournisseur %s : %w", f.ID, err))
 		}
 	}
+	// Installed provider packages run through the generic adapter. They are
+	// administrator data, not adapters: the provider selection does not list
+	// them, and an unreadable package stays visible but unavailable.
+	generic, err := c.installedGenericProviders(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	for _, p := range generic {
+		started = append(started, p)
+		if err = p.StartMetadataProvider(ctx); err != nil {
+			return fail(fmt.Errorf("Démarrage du fournisseur %s : %w", p.id, err))
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
 	// Publish only the complete composition; failed startup leaves no providers.
+	c.providersMu.Lock()
 	c.providers = started
+	c.providersMu.Unlock()
 	return nil
+}
+
+// addGenericProvider publishes a provider installed at runtime. The caller
+// holds extensionMu and has checked that the identity is free.
+func (c *catalog) addGenericProvider(p *genericProvider) {
+	c.providersMu.Lock()
+	defer c.providersMu.Unlock()
+	c.providers = append(c.providers, p)
 }
 
 func closeMetadataProviders(providers []MetadataProvider) error {

@@ -1,207 +1,370 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
+	"io"
+	"mosaune/extensionkit/authorization"
 	"mosaune/extensionkit/configuration"
 	f "mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
 	"mosaune/extensionkit/registry"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 )
 
-// Test-only adapter for the E3 demonstration provider. Lot 1 proves the
-// generic installer: everything below delegates to providerPackageHost, and
-// only the identity and the manifest profile are the adapter's. Lot 2
-// replaces this adapter by the generic host adapter (no provider code).
-type hostedFixture struct {
-	host providerPackageHost
-}
-
+// The E3 demonstration provider: the real WASM module and the manifest from
+// extension-kit/examples/provider, signed here with a test key. No server
+// code names this provider; tests only reach it through the generic adapter.
 const exampleModule = "org.exemple.provider"
 
-func exampleProfile(m f.Manifest, _ string) error {
-	d := m.Descriptor
-	if m.Adapter != "exemple.v1" || d.ID != exampleModule || len(d.Capabilities) != 1 || d.Capabilities[0] != f.HealthCapability || len(d.Services) != 0 || len(d.Dependencies) != 0 {
-		return errors.New("Profil de paquet d’exemple invalide.")
-	}
-	return nil
-}
-
-func (p *hostedFixture) Info() ProviderInfo {
-	return ProviderInfo{ID: "exemple", Name: "Source d’exemple", ContractVersion: 1, Kinds: []string{"films"}}
-}
-func (p *hostedFixture) Search(context.Context, string, MetadataQuery) ([]MetadataCandidate, error) {
-	return nil, errors.New("not in lot 1")
-}
-func (p *hostedFixture) Details(context.Context, string, MetadataSelection) (Metadata, error) {
-	return Metadata{}, errors.New("not in lot 1")
-}
-func (p *hostedFixture) Artwork(context.Context, string, string) ([]byte, error) { return nil, nil }
-func (p *hostedFixture) parseProviderPackage(raw []byte) (f.Package, error) {
-	pack, _, err := p.host.parse(raw)
-	return pack, err
-}
-func (p *hostedFixture) packageSigner() string { return p.host.keys()[0].Label }
-func (p *hostedFixture) packageState(ctx context.Context) (providerPackageState, error) {
-	return p.host.state(ctx, map[string]bool{})
-}
-func (p *hostedFixture) installedPackage(ctx context.Context) (f.Package, error) {
-	return p.host.installed(ctx)
-}
-func (p *hostedFixture) installPackage(ctx context.Context, pack f.Package, expected string, rollback bool) error {
-	engine, _, err := p.host.install(ctx, pack, expected, rollback, func(bool) bool { return false })
-	if engine != nil {
-		_ = engine.Close()
-	}
-	return err
-}
-func (p *hostedFixture) rollbackPackage(ctx context.Context, current, previous string) error {
-	pack, err := p.host.previousPackage(ctx, previous)
-	if err != nil {
-		return err
-	}
-	return p.installPackage(ctx, pack, current, true)
-}
-func (p *hostedFixture) removePackage(ctx context.Context, checksum string) error {
-	return p.host.uninstall(ctx, checksum, nil)
-}
-
-func exampleArchive(t *testing.T, key ed25519.PrivateKey, release string, settings configuration.Schema) f.Package {
+func exampleManifest(t *testing.T, release string) f.Manifest {
 	t.Helper()
-	code, err := os.ReadFile("../extension-kit/examples/provider/module-" + release + ".wasm")
-	if err != nil {
-		t.Fatal("build the demonstration provider first (node scripts/project.mjs check)", err)
-	}
-	m := f.Manifest{Schema: 1, Name: "Source d’exemple", Publisher: "Exemple contributeur", Description: "Source fictive locale.", MinCore: "0.0.70", Adapter: "exemple.v1",
-		Descriptor: protocol.Descriptor{ID: exampleModule, Version: release, Capabilities: []string{f.HealthCapability}}, Settings: settings}
-	raw, err := f.CreateWith(m, code, key, exampleProfile)
+	raw, err := os.ReadFile("../extension-kit/examples/provider/manifest.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub := key.Public().(ed25519.PublicKey)
-	pack, _, err := f.ParseSigned(raw, []ed25519.PublicKey{pub}, version, exampleProfile)
+	var m f.Manifest
+	if err = protocol.DecodeOne(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Descriptor.Version = release
+	return m
+}
+
+func signExample(t *testing.T, key ed25519.PrivateKey, m f.Manifest) f.Package {
+	t.Helper()
+	code, err := os.ReadFile("../extension-kit/examples/provider/module-" + m.Descriptor.Version + ".wasm")
+	if err != nil {
+		code, err = os.ReadFile("../extension-kit/examples/provider/module-1.0.0.wasm")
+	}
+	if err != nil {
+		t.Fatal("build the demonstration provider first (node scripts/project.mjs check)", err)
+	}
+	raw, err := f.CreateWith(m, code, key, f.ValidateGeneric)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack, _, err := f.ParseSigned(raw, []ed25519.PublicKey{key.Public().(ed25519.PublicKey)}, version, f.ValidateGeneric)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return pack
 }
 
-// E3 lot 1 (criterion carried over from E1): a second provider is installed
-// through the normal package routes, its settings are saved, then it is
-// updated and restored without losing its key or touching TMDB's package
-// and settings. The real WASM startup check must report the provider's own
-// identity and version. Only a trusted key is accepted.
-func TestSecondProviderPackageLifecycle(t *testing.T) {
-	c, _, admin := accountFixture(t)
-	admin.enter("setup", map[string]string{"name": "Admin", "password": accountTestPassword, "code": c.auth.code})
+func exampleArchive(t *testing.T, key ed25519.PrivateKey, release string) f.Package {
+	return signExample(t, key, exampleManifest(t, release))
+}
+
+// fictionalSource answers for the two origins declared by the example
+// manifest. It is the "local fictional source": nothing leaves the test.
+type fictionalSource struct {
+	mu       sync.Mutex
+	token    string
+	requests []string
+	block    chan struct{} // when set, /recherche waits until it is closed
+	started  chan struct{}
+}
+
+func (s *fictionalSource) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	s.requests = append(s.requests, r.URL.String())
+	block, started := s.block, s.started
+	s.mu.Unlock()
+	reply := func(status int, body []byte, kind string) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {kind}}, Body: io.NopCloser(bytes.NewReader(body)), Request: r}, nil
+	}
+	switch {
+	case r.URL.Host == "images.exemple.invalid" && r.URL.Path == "/affiches/f-001.jpg":
+		var b bytes.Buffer
+		_ = jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 6)), nil)
+		return reply(200, b.Bytes(), "image/jpeg")
+	case r.URL.Host != "catalogue.exemple.invalid":
+		return nil, errors.New("undeclared host reached")
+	case r.Header.Get("Authorization") != "Bearer "+s.token:
+		return reply(401, []byte(`{}`), "application/json")
+	case r.URL.Path == "/recherche":
+		if block != nil {
+			close(started)
+			select {
+			case <-block:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+		}
+		return reply(200, []byte(`{"resultats":[{"ref":"f-001","titre":"Lumière d’hiver","titreOriginal":"Winter Light","annee":2011,"resume":"Une fiche fictive."},{"ref":"../x","titre":"Ignorée","annee":2000}]}`), "application/json")
+	case r.URL.Path == "/oeuvres/f-001":
+		title := "Lumière d’hiver"
+		if r.URL.Query().Get("langue") == "en-US" {
+			title = "Winter Light"
+		}
+		return reply(200, []byte(`{"titre":"`+title+`","annee":2011,"resume":"Une fiche fictive.","affiche":"/affiches/f-001.jpg","genres":["Drame"],"duree":95,"participants":[{"ref":"p-1","nom":"Camille Exemple","role":"Réalisation","portrait":"/portraits/p-1.jpg"}]}`), "application/json")
+	}
+	return reply(404, []byte(`{}`), "application/json")
+}
+
+func (s *fictionalSource) seen(part string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.requests {
+		if strings.Contains(r, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func uploadArchive(t *testing.T, h http.Handler, token, path string, raw []byte, checksum, previous string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest("POST", "http://127.0.0.1"+path, bytes.NewReader(raw))
+	r.Header.Set("X-Mosaune-Token", token)
+	r.Header.Set("X-Mosaune-Package-Checksum", checksum)
+	r.Header.Set("X-Mosaune-Previous-Checksum", previous)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// E3 lot 2: a provider unknown to the server is installed from its signed
+// WASM package through the normal routes, configured, granted network access,
+// then searched and identified through the generic adapter, against a local
+// fictional source. Update, restoration, deactivation during a call, removal
+// and a restart are covered; TMDB is untouched.
+func TestGenericProviderFromPackage(t *testing.T) {
+	c, dir := testCatalog(t)
 	ctx := context.Background()
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	fixture := &hostedFixture{host: providerPackageHost{db: c.db, provider: "exemple", validate: exampleProfile, keys: func() []trustedKey { return []trustedKey{{Label: "Clé de test", Key: pub}} }}}
-	c.providers = append(c.providers, fixture)
-	if err := c.setProviderCredential(ctx, "tmdb", "fixture-tmdb-token-123456789"); err != nil {
-		t.Fatal(err)
-	}
+	c.packageTrust = func() []trustedKey { return []trustedKey{{Label: "Clé de test", Key: pub}} }
+	h, token := handlerFor(t, c, "video")
 	tmdbBefore, err := c.provider("tmdb").(*tmdbProvider).installedPackage(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmdbSettings := func() string {
-		w := admin.request("GET", "/api/v1/extensions/"+tmdbConfigurationOwner+"/configuration", nil)
-		if w.Code != 200 {
-			t.Fatal(w.Code, w.Body.String())
-		}
-		return w.Body.String()
-	}
-	tmdbState := tmdbSettings()
+	first, next := exampleArchive(t, key, "1.0.0"), exampleArchive(t, key, "1.1.0")
+	const installs = "/api/v1/provider-package-installs/"
 
-	schema := configuration.Schema{Version: 1, Title: "Source d’exemple", Fields: []configuration.Field{{ID: "jeton", Label: "Jeton", Type: "secret", MinLength: 8, MaxLength: 200, Format: "token"}}}
-	first, next := exampleArchive(t, key, "1.0.0", schema), exampleArchive(t, key, "1.1.0", schema)
-
-	// A package signed by an untrusted key is refused before anything else.
+	// Untrusted key, reserved identity: refused before anything is written.
 	_, otherKey, _ := ed25519.GenerateKey(rand.Reader)
-	if w := providerUpload(admin, "exemple/preview", exampleArchive(t, otherKey, "1.0.0", schema).Archive, "", ""); w.Code != 400 {
+	if w := uploadArchive(t, h, token, installs+"preview", exampleArchive(t, otherKey, "1.0.0").Archive, "", ""); w.Code != 400 {
 		t.Fatal("untrusted key accepted", w.Code)
 	}
-	// Install 1.0.0 through the normal routes.
-	if w := providerUpload(admin, "exemple/preview", first.Archive, "", ""); w.Code != 200 {
-		t.Fatal(w.Code, w.Body.String())
+	reserved := exampleManifest(t, "1.0.0")
+	reserved.Provider.ID = "tmdb"
+	if w := uploadArchive(t, h, token, installs+"preview", signExample(t, key, reserved).Archive, "", ""); w.Code != 409 {
+		t.Fatal("reserved identity accepted", w.Code, w.Body.String())
 	}
-	if w := providerUpload(admin, "exemple/install", first.Archive, first.Checksum, ""); w.Code != 201 {
-		t.Fatal(w.Code, w.Body.String())
+	// Preview names the provider and shows the requested network access.
+	w := uploadArchive(t, h, token, installs+"preview", first.Archive, "", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"provider":"exemple"`) || !strings.Contains(w.Body.String(), "catalogue.exemple.invalid") {
+		t.Fatal("preview", w.Code, w.Body.String())
 	}
-	// Its settings are its own (registered under its module identity).
-	path := "/api/v1/extensions/" + exampleModule + "/configuration"
-	const secret = "exemple-secret-kept-42"
-	if w := admin.request("PUT", path, map[string]any{"values": map[string]string{"jeton": secret}}); w.Code != 204 {
-		t.Fatal("settings not saved", w.Code, w.Body.String())
+	if c.provider("exemple") != nil {
+		t.Fatal("preview composed the provider")
 	}
-	stored := func() string {
-		t.Helper()
-		bound, e := (configuration.SQLStore{DB: c.db}).For(exampleModule)
-		if e != nil {
-			t.Fatal(e)
-		}
-		v, e := bound.Secret(ctx, "jeton")
-		if e != nil {
-			t.Fatal(e)
-		}
-		return v
+	if w = uploadArchive(t, h, token, installs+"install", first.Archive, first.Checksum, ""); w.Code != 201 {
+		t.Fatal("install", w.Code, w.Body.String())
 	}
-	if stored() != secret {
-		t.Fatal("secret not stored")
+	p, ok := c.provider("exemple").(*genericProvider)
+	if !ok {
+		t.Fatal("provider not composed")
 	}
-	// Update to 1.1.0, then restore 1.0.0: the key stays.
-	if w := providerUpload(admin, "exemple/install", next.Archive, next.Checksum, first.Checksum); w.Code != 201 {
-		t.Fatal(w.Code, w.Body.String())
+	source := &fictionalSource{token: "jeton-fictif-42"}
+	p.client.Transport = source
+	if info := p.Info(); info.Name != "Source d’exemple" || len(info.Kinds) != 1 || info.Kinds[0] != "films" || !info.RequiresCredential {
+		t.Fatal("declared identity", info)
 	}
-	var state providerPackageState
-	w := admin.request("GET", "/api/v1/provider-packages/exemple", nil)
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &state) != nil || state.Package == nil || state.Package.Manifest.Descriptor.Version != "1.1.0" || state.PreviousVersion != "1.0.0" || stored() != secret {
-		t.Fatal("update", w.Body.String())
+
+	// A film to identify.
+	media := t.TempDir()
+	putFile(t, media, "Lumiere.d.hiver.2011.mp4", "data")
+	if _, err = c.scan(testContext(ctx), library{Path: media, Kind: "films"}, true); err != nil {
+		t.Fatal(err)
 	}
-	if w = admin.request("POST", "/api/v1/provider-packages/exemple/rollback", map[string]string{"checksum": next.Checksum, "previousChecksum": first.Checksum}); w.Code != 204 {
+	item := getItems(t, c)[0]
+	search := func() *httptest.ResponseRecorder {
+		return call(t, h, "POST", "/api/v1/media/"+item.ID+"/search-metadata", token, map[string]string{"provider": "exemple", "query": "Lumière"})
+	}
+	// Installed paused, then access refused until the administrator grants it.
+	if w = search(); w.Code != 502 || source.seen("/recherche") {
+		t.Fatal("paused provider searched", w.Code, w.Body.String())
+	}
+	if w = call(t, h, "PUT", "/api/v1/metadata/providers/exemple/state", token, map[string]bool{"enabled": true}); w.Code != 200 {
+		t.Fatal("enable", w.Code, w.Body.String())
+	}
+	if w = search(); w.Code != 502 || !strings.Contains(w.Body.String(), "accès en ligne") || source.seen("/recherche") {
+		t.Fatal("network used without consent", w.Code, w.Body.String())
+	}
+	access := "/api/v1/extensions/" + exampleModule + "/authorizations"
+	var state authorization.State
+	if w = call(t, h, "GET", access, token, nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &state) != nil || len(state.Requested) != 1 || len(state.Granted) != 0 {
+		t.Fatal("access state", w.Code, w.Body.String())
+	}
+	if w = call(t, h, "PUT", access, token, authorization.Patch{Revision: &state.Revision, Granted: state.Requested}); w.Code != 204 {
+		t.Fatal("grant", w.Code, w.Body.String())
+	}
+	// No key yet: the host refuses before contacting the source.
+	if w = search(); w.Code != 502 || !strings.Contains(w.Body.String(), "Configurez") || source.seen("/recherche") {
+		t.Fatal("missing key", w.Code, w.Body.String())
+	}
+	settings := "/api/v1/extensions/" + exampleModule + "/configuration"
+	if w = call(t, h, "PUT", settings, token, map[string]any{"values": map[string]string{"jeton": source.token}}); w.Code != 204 {
+		t.Fatal("settings", w.Code, w.Body.String())
+	}
+	var candidates []MetadataCandidate
+	if w = search(); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &candidates) != nil || len(candidates) != 1 || candidates[0].ID != "f-001" || candidates[0].OriginalTitle != "Winter Light" {
+		t.Fatal("search", w.Code, w.Body.String())
+	}
+	if !source.seen("langue=fr-FR") || strings.Contains(strings.Join(source.requests, " "), source.token) {
+		t.Fatal("language or credential in URL", source.requests)
+	}
+	// Identification: details, contributors and artwork through the host.
+	if w = call(t, h, "PUT", "/api/v1/media/"+item.ID+"/identify", token, map[string]string{"provider": "exemple", "id": "f-001"}); w.Code != 204 {
+		t.Fatal("identify", w.Code, w.Body.String())
+	}
+	md := getItems(t, c)[0].Metadata
+	if md.Title != "Lumière d’hiver" || md.Provider != "exemple" || md.ProviderID != "f-001" || md.Runtime != 95 || md.ImageID == "" || len(md.Contributors) != 1 || md.Contributors[0].Image != assetURL("exemple", "/portraits/p-1.jpg") || md.Origins["title"] != "exemple" {
+		t.Fatal("details", md)
+	}
+	// The language setting declared by the package reaches the source.
+	if w = call(t, h, "PUT", settings, token, map[string]any{"values": map[string]string{"langue": "en-US"}}); w.Code != 204 {
+		t.Fatal("language", w.Code, w.Body.String())
+	}
+	if got, e := p.Details(ctx, "", MetadataSelection{Kind: "films", ID: "f-001"}); e != nil || got.Title != "Winter Light" {
+		t.Fatal("language setting", got.Title, e)
+	}
+	// Update keeps activation, consent and key; restoration too.
+	if w = uploadArchive(t, h, token, installs+"preview", next.Archive, "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"previousVersion":"1.0.0"`) {
+		t.Fatal("update preview", w.Code, w.Body.String())
+	}
+	if w = uploadArchive(t, h, token, installs+"install", next.Archive, next.Checksum, first.Checksum); w.Code != 201 {
+		t.Fatal("update", w.Code, w.Body.String())
+	}
+	if w = search(); w.Code != 200 {
+		t.Fatal("search after update", w.Code, w.Body.String())
+	}
+	if w = call(t, h, "POST", "/api/v1/provider-packages/exemple/rollback", token, map[string]string{"checksum": next.Checksum, "previousChecksum": first.Checksum}); w.Code != 204 {
 		t.Fatal("rollback", w.Code, w.Body.String())
 	}
-	if got, e := fixture.installedPackage(ctx); e != nil || got.Checksum != first.Checksum || stored() != secret {
-		t.Fatal("rollback state", e)
+	if got, _ := p.installedPackage(ctx); got.Checksum != first.Checksum || !providerAvailable(p) {
+		t.Fatal("rollback state")
 	}
-	s, _ := (registry.SQLStore{DB: c.db}).Load(ctx)
-	if entry, ok := registryEntryFor(s, exampleModule); !ok || entry.Descriptor.Version != "1.0.0" {
-		t.Fatal("registry after rollback", entry)
+	// Deactivation during a call cancels it; no result is kept.
+	source.mu.Lock()
+	source.block, source.started = make(chan struct{}), make(chan struct{})
+	started := source.started
+	source.mu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, e := p.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Lumière nouvelle"})
+		done <- e
+	}()
+	<-started
+	if w = call(t, h, "PUT", "/api/v1/metadata/providers/exemple/state", token, map[string]bool{"enabled": false}); w.Code != 200 {
+		t.Fatal("disable", w.Code, w.Body.String())
 	}
-	// A candidate whose startup check reports another version is refused, state unchanged.
-	wrong := exampleArchive(t, key, "1.0.0", schema)
-	wrong.Manifest.Descriptor.Version = "1.2.0"
-	mismatched, err := f.CreateWith(wrong.Manifest, wrong.Code, key, exampleProfile)
+	if e := <-done; !errors.Is(e, errProviderDisabled) {
+		t.Fatal("call not cancelled", e)
+	}
+	source.mu.Lock()
+	source.block = nil
+	source.mu.Unlock()
+	// TMDB is untouched.
+	if after, e := c.provider("tmdb").(*tmdbProvider).installedPackage(ctx); e != nil || after.Checksum != tmdbBefore.Checksum {
+		t.Fatal("TMDB changed", e)
+	}
+	// A restart composes the installed provider again, paused as chosen.
+	if err = c.close(); err != nil {
+		t.Fatal(err)
+	}
+	testPackageTrust = c.packageTrust
+	reopened, err := openCatalog(dir)
+	testPackageTrust = nil
 	if err != nil {
 		t.Fatal(err)
 	}
-	mp, _, _ := f.ParseSigned(mismatched, []ed25519.PublicKey{pub}, version, exampleProfile)
-	if w = providerUpload(admin, "exemple/install", mp.Archive, mp.Checksum, first.Checksum); w.Code != 409 {
-		t.Fatal("failed startup check accepted", w.Code)
+	t.Cleanup(func() { reopened.close() })
+	again, ok := reopened.provider("exemple").(*genericProvider)
+	if !ok || providerEnabled(again) || again.Info().Name != "Source d’exemple" {
+		t.Fatal("restart composition")
 	}
-	if got, _ := fixture.installedPackage(ctx); got.Checksum != first.Checksum {
-		t.Fatal("failed candidate changed the package")
+	// Removal keeps settings and stored metadata, and unregisters the module.
+	if err = again.removePackage(ctx, first.Checksum); err != nil {
+		t.Fatal(err)
 	}
-	// TMDB is untouched: package, settings and key.
-	if tmdbAfter, e := c.provider("tmdb").(*tmdbProvider).installedPackage(ctx); e != nil || tmdbAfter.Checksum != tmdbBefore.Checksum || tmdbSettings() != tmdbState || c.credential(ctx, "tmdb") != "fixture-tmdb-token-123456789" {
-		t.Fatal("other provider changed", e)
+	if _, err = again.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Lumière"}); err == nil || providerAvailable(again) {
+		t.Fatal("removed provider searched", err)
 	}
-	// Removal keeps the settings and key, unregisters the module, TMDB intact.
-	if w = admin.request("DELETE", "/api/v1/provider-packages/exemple", map[string]string{"checksum": first.Checksum}); w.Code != 204 {
-		t.Fatal("remove", w.Code, w.Body.String())
+	if err = again.setProviderEnabled(ctx, true); err == nil {
+		t.Fatal("removed provider enabled")
 	}
-	s, _ = (registry.SQLStore{DB: c.db}).Load(ctx)
-	if _, ok := registryEntryFor(s, exampleModule); ok || stored() != secret {
-		t.Fatal("removal state")
+	s, _ := (registry.SQLStore{DB: reopened.db}).Load(ctx)
+	if _, ok := registryEntryFor(s, exampleModule); ok {
+		t.Fatal("module still registered")
 	}
-	if tmdbAfter, e := c.provider("tmdb").(*tmdbProvider).installedPackage(ctx); e != nil || tmdbAfter.Checksum != tmdbBefore.Checksum {
-		t.Fatal("TMDB removed", e)
+	if secret, _ := again.ReadCredential(ctx); secret != "" {
+		t.Fatal("credential read without package")
+	}
+	bound, err := (configuration.SQLStore{DB: reopened.db}).For(exampleModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secret, e := bound.Secret(ctx, "jeton"); e != nil || secret != source.token {
+		t.Fatal("key removed with the package", e)
+	}
+}
+
+// The host side of metadata.http.v1 refuses everything the manifest does not
+// declare: unknown or image sources, the credential's query key, oversized
+// queries and another operation. Nothing reaches the network.
+func TestGenericProviderServiceBounds(t *testing.T) {
+	c, _ := testCatalog(t)
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	pack := exampleArchive(t, key, "1.0.0")
+	p := newGenericProvider(c, "exemple")
+	source := &fictionalSource{token: "jeton-fictif-42"}
+	p.client.Transport = source
+	profile := *pack.Manifest.Transport
+	long := map[string]string{}
+	for i := 0; i < 17; i++ {
+		long[string(rune('a'+i))] = "x"
+	}
+	for _, request := range []any{
+		map[string]any{"source": "ailleurs", "path": "/recherche"},
+		map[string]any{"source": "images", "path": "/affiches/f-001.jpg"},
+		map[string]any{"source": "catalogue", "path": "//autre.invalid/x"},
+		map[string]any{"source": "catalogue", "path": "/../secret"},
+		map[string]any{"source": "catalogue", "path": "/recherche", "query": long},
+		map[string]any{"source": "catalogue", "path": "/recherche", "query": map[string]string{"bad key": "x"}},
+		map[string]any{"source": "catalogue", "path": "/recherche", "method": "POST"},
+	} {
+		raw, _ := json.Marshal(request)
+		if _, err := p.fetch(context.Background(), pack, profile, "get", raw); err == nil {
+			t.Fatal("request accepted", request)
+		}
+	}
+	raw, _ := json.Marshal(map[string]any{"source": "catalogue", "path": "/recherche"})
+	if _, err := p.fetch(context.Background(), pack, profile, "post", raw); err == nil {
+		t.Fatal("operation accepted")
+	}
+	if len(source.requests) != 0 {
+		t.Fatal("network reached", source.requests)
+	}
+	// Image references follow the declared grammar only.
+	p.last = pack.Manifest
+	for _, ref := range []string{"https://ailleurs.invalid/a.jpg", "/a/../b.jpg", "//x/a.jpg", "/a.svg", "/a/./b.jpg"} {
+		if p.validImage(ref) || p.ImageReferenceKinds(ref) != nil {
+			t.Fatal("image reference accepted", ref)
+		}
 	}
 }
 
@@ -213,9 +376,8 @@ func TestPackageHostRechecksStateAtWrite(t *testing.T) {
 	c, _ := testCatalog(t)
 	ctx := context.Background()
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	h := providerPackageHost{db: c.db, provider: "exemple", validate: exampleProfile, keys: func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }}
-	schema := configuration.Schema{Version: 1, Title: "Exemple", Fields: []configuration.Field{{ID: "jeton", Label: "Jeton", Type: "secret", MinLength: 8, MaxLength: 200, Format: "token"}}}
-	first, next := exampleArchive(t, key, "1.0.0", schema), exampleArchive(t, key, "1.1.0", schema)
+	h := providerPackageHost{db: c.db, provider: "exemple", validate: genericProfile("exemple"), keys: func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }}
+	first, next := exampleArchive(t, key, "1.0.0"), exampleArchive(t, key, "1.1.0")
 	install := func(pack f.Package, expected string, rollback bool, between func()) error {
 		engine, _, err := h.install(ctx, pack, expected, rollback, func(bool) bool {
 			if between != nil {
@@ -273,18 +435,23 @@ func TestPackageHostRechecksStateAtWrite(t *testing.T) {
 }
 
 // Without an explicit trust, nothing is trusted: the official key is the
-// only default, and an empty key list refuses every archive.
+// only default, an empty key list refuses every archive, and a package for
+// one provider cannot be installed as another.
 func TestPackageTrustIsExplicit(t *testing.T) {
 	if keys := officialProviderKeys(); len(keys) != 1 || !keys[0].Key.Equal(trustedProviderKey()) {
 		t.Fatal("default trust changed", keys)
 	}
-	_, key, _ := ed25519.GenerateKey(rand.Reader)
-	pack := exampleArchive(t, key, "1.0.0", configuration.Schema{Version: 1, Title: "Exemple", Fields: []configuration.Field{{ID: "jeton", Label: "Jeton", Type: "secret", MinLength: 8, MaxLength: 200, Format: "token"}}})
-	if _, _, err := f.ParseSigned(pack.Archive, nil, version, exampleProfile); err == nil {
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	pack := exampleArchive(t, key, "1.0.0")
+	if _, _, err := f.ParseSigned(pack.Archive, nil, version, f.ValidateGeneric); err == nil {
 		t.Fatal("archive accepted without a trusted key")
 	}
-	h := providerPackageHost{provider: "exemple", validate: exampleProfile, keys: officialProviderKeys}
+	h := providerPackageHost{provider: "exemple", validate: genericProfile("exemple"), keys: officialProviderKeys}
 	if _, _, err := h.parse(pack.Archive); err == nil {
 		t.Fatal("community key trusted by default")
+	}
+	other := providerPackageHost{provider: "autre", validate: genericProfile("autre"), keys: func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }}
+	if _, _, err := other.parse(pack.Archive); err == nil {
+		t.Fatal("package installed under another provider identity")
 	}
 }

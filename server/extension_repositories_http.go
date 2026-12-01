@@ -86,7 +86,7 @@ func (c *catalog) extensionRepositoryRoutes(mux *secureMux) {
 			problem(w, 500, "Extensions illisibles.")
 			return
 		}
-		for _, provider := range c.providers {
+		for _, provider := range c.metadataProviders() {
 			p, ok := provider.(metadataPackageProvider)
 			if !ok {
 				continue

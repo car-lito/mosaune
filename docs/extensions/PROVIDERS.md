@@ -1,5 +1,33 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Adaptateur générique `metadata.v1` — 0.0.105
+
+Un fournisseur inconnu du serveur s’installe depuis son seul paquet signé. Le serveur ne contient aucun code propre à ce fournisseur : `server/provider_generic.go` exécute les déclarations du paquet.
+
+**Déclaration** (`provider` dans `extension.json`, profil `adapter: "metadata.v1"`, `minCore` 0.0.105 ou plus, vérifiée par `packageformat.ValidateGeneric`) :
+- `id` : identité du fournisseur (`^[a-z][a-z0-9-]{0,63}$`). Les identités des adaptateurs approuvés (`tmdb`, `musicbrainz`) sont réservées, même s’ils ne sont pas chargés ;
+- `kinds` : `films` et/ou `series` ;
+- `website`, `attribution` : affichés tels quels ;
+- `images` : source du profil de transport, au format `image`, sur laquelle les références d’images sont résolues.
+
+**Module :** exactement `system.health.v1`, `metadata.search.v1` et `metadata.video-details.v1`, sans dépendance. Son seul accès réseau est le service `metadata.http.v1`, opération `get`, avec `{source, path, query}` :
+- `source` : une source **JSON** déclarée ; jamais la source d’images ;
+- `path` : chemin sûr sous l’adresse de base ;
+- `query` : 16 paramètres au plus, sans la clé d’authentification.
+
+L’hôte ajoute lui-même la clé (champ secret déclaré par la source), applique tailles, délais, cadence et cache, et refuse toute redirection hors de la source. Budget : 2 requêtes par recherche, 6 par fiche. Un module sans service ne déclare ni transport ni images.
+
+**Résultats :** validés par les contrats versionnés, puis recopiés champ par champ dans la fiche. La provenance, les adresses d’images et l’état du catalogue sont écrits par l’hôte. Les références d’images suivent une grammaire unique (`/chemin.jpg|jpeg|png|webp`). Les bandes-annonces (liens externes) ne font pas encore partie de ce contrat : une fiche qui en contient est refusée.
+
+**Parcours :**
+- aperçu puis installation par `POST /api/v1/provider-package-installs/preview|install` (administrateur). L’aperçu montre l’accès en ligne demandé ;
+- le fournisseur rejoint la composition **en pause**. L’accès réseau commence refusé jusqu’à l’accord de l’administrateur (`/api/v1/extensions/{module}/authorizations`) ;
+- réglages sous l’identité du module ; la langue et la région déclarées par le profil de transport sont appliquées ;
+- mises à jour, restauration et retrait passent par l’installateur générique (`/api/v1/provider-packages/{id}/…`). Un changement de paquet annule les appels en cours ;
+- au redémarrage, chaque paquet installé non réservé est recomposé. Un paquet illisible ou dont la clé n’est plus reconnue reste visible mais indisponible. La liste `MOSAUNE_PROVIDERS` ne concerne que les adaptateurs approuvés.
+
+Preuve : `server/provider_package_host_test.go`, avec le module réel et le manifeste de `extension-kit/examples/provider`, servi par une source fictive locale.
+
 ## Installateur générique des paquets — 0.0.103
 
 `providerPackageHost` (`server/provider_package_host.go`) fournit à tout adaptateur la gestion de ses paquets signés :
