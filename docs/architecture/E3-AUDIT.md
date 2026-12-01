@@ -81,6 +81,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   **0.0.106 (revue) :**
   - chaque module appartient durablement à un fournisseur, et l’installateur refuse toute collision dans la transaction ;
   - une adresse de source nouvelle ou modifiée retire l’accord réseau jusqu’à un nouvel accord. Le lot 3 affinera ce retrait par source.
+  - **0.0.107 :** l’accord conservé après un retrait ne couvre pas une réinstallation.
 
   **Reste du lot 2 :** migrer TMDB sur cet adaptateur (2b : découverte, identifiants, bandes-annonces, personnes à exprimer en déclarations ou primitives justifiées), puis MusicBrainz (2c, décision du propriétaire).
 

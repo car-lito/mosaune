@@ -1,3 +1,10 @@
+## 0.0.107 — accord réseau après réinstallation (E3, lot 2a)
+
+Correction de la 0.0.106 demandée par la revue.
+- **Réinstallation.** L’accord réseau est conservé au retrait, avec les réglages du module. Un paquet réinstallé avec une autre source en héritait, car le contrôle des adresses ne s’appliquait qu’à une mise à jour. Désormais, toute installation sans paquet en place, première installation comme réinstallation, retire l’accord conservé dans la même transaction : le fournisseur démarre sans accès réseau jusqu’au nouvel accord de l’administrateur. La clé saisie avant le retrait reste conservée. Cela vaut aussi pour TMDB : son accord d’origine n’est donné qu’à la composition initiale, et un TMDB retiré puis réinstallé attend un nouvel accord. Les tests qui réinstallent TMDB pendant leur préparation donnent cet accord explicitement.
+- **Test de collision renforcé.** Le module de démonstration peut annoncer une autre identité (`module-autre.wasm`, construit par `project.mjs check`). Le test de collision entre fournisseurs génériques passe ainsi le test de démarrage et vérifie précisément l’erreur de propriété. Le même programme sous un nom de module distinct s’installe.
+- Tests : reproduction de la revue (retrait puis réinstallation avec une autre source, ou la même) ; collision. Non essayé dans le navigateur.
+
 ## 0.0.106 — identité des modules et accord réseau (E3, lot 2a)
 
 Corrections de la 0.0.105 demandées par la revue, avant la migration de TMDB.

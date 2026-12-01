@@ -44,8 +44,13 @@ func exampleManifest(t *testing.T, release string) f.Manifest {
 
 func signExample(t *testing.T, key ed25519.PrivateKey, m f.Manifest) f.Package {
 	t.Helper()
-	code, err := os.ReadFile("../extension-kit/examples/provider/module-" + m.Descriptor.Version + ".wasm")
-	if err != nil {
+	var code []byte
+	var err error
+	if m.Provider != nil && m.Provider.ID == "autre" {
+		// A module announcing this other identity, so that the startup check
+		// passes and the test reaches the write transaction.
+		code, err = os.ReadFile("../extension-kit/examples/provider/module-" + m.Provider.ID + ".wasm")
+	} else if code, err = os.ReadFile("../extension-kit/examples/provider/module-" + m.Descriptor.Version + ".wasm"); err != nil {
 		code, err = os.ReadFile("../extension-kit/examples/provider/module-1.0.0.wasm")
 	}
 	if err != nil {
@@ -502,17 +507,33 @@ func TestModuleIdentityIsOwned(t *testing.T) {
 	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", first.Archive, first.Checksum, ""); w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	// Its program announces "autre": the startup check passes, so only the
+	// ownership check can refuse it. A fresh module name for "autre" installs.
 	other := exampleManifest(t, "1.0.0")
 	other.Provider.ID = "autre"
 	copied := signExample(t, key, other)
-	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", copied.Archive, copied.Checksum, ""); w.Code != 409 || c.provider("autre") != nil {
+	taken := func(w *httptest.ResponseRecorder) bool {
+		var body struct{ Error string }
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		return w.Code == 409 && body.Error == errModuleTaken.Error()
+	}
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", copied.Archive, copied.Checksum, ""); !taken(w) || c.provider("autre") != nil {
 		t.Fatal("module shared by two providers", w.Code, w.Body.String())
 	}
 	if err = c.provider("exemple").(*genericProvider).removePackage(ctx, first.Checksum); err != nil {
 		t.Fatal(err)
 	}
-	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", copied.Archive, copied.Checksum, ""); w.Code != 409 {
+	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", copied.Archive, copied.Checksum, ""); !taken(w) {
 		t.Fatal("removed provider's module taken", w.Code, w.Body.String())
+	}
+	distinct := exampleManifest(t, "1.0.0")
+	distinct.Provider.ID = "autre"
+	distinct.Descriptor.ID = "org.exemple.autre"
+	if own := signExample(t, key, distinct); !func() bool {
+		w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", own.Archive, own.Checksum, "")
+		return w.Code == 201 && c.provider("autre") != nil
+	}() {
+		t.Fatal("the same program under its own module name must install")
 	}
 	if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", first.Archive, first.Checksum, ""); w.Code != 201 {
 		t.Fatal("owner cannot reinstall", w.Code, w.Body.String())
@@ -596,6 +617,81 @@ func TestChangedSourceWithdrawsConsent(t *testing.T) {
 	}
 	if err := search(); !errors.Is(err, errProviderAccessDenied) {
 		t.Fatal("restored origin used under the newer consent", err)
+	}
+}
+
+// A consent kept after a removal never covers a reinstallation (owner review
+// of 0.0.106): a package reinstalled with another source, or even the same
+// one, starts without network access until the administrator grants it.
+func TestReinstallNeedsConsent(t *testing.T) {
+	c, _ := testCatalog(t)
+	ctx := context.Background()
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	c.packageTrust = func() []trustedKey { return []trustedKey{{Label: "test", Key: pub}} }
+	h, token := handlerFor(t, c, "video")
+	first := exampleArchive(t, key, "1.0.0")
+	moved := exampleManifest(t, "1.1.0")
+	for i := range moved.Transport.Sources {
+		if moved.Transport.Sources[i].Format == "json" {
+			moved.Transport.Sources[i].BaseURL = "https://other.exemple.invalid"
+		}
+	}
+	next := signExample(t, key, moved)
+	install := func(pack f.Package) {
+		t.Helper()
+		if w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", pack.Archive, pack.Checksum, ""); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	install(first)
+	p := c.provider("exemple").(*genericProvider)
+	source := &fictionalSource{token: "jeton-fictif-42"}
+	p.client.Transport = source
+	grant := func() {
+		t.Helper()
+		access := p.ServiceAccess()
+		state, err := access.read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = access.apply(ctx, authorization.Patch{Revision: &state.Revision, Granted: state.Requested}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.setProviderEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	grant()
+	if w := call(t, h, "PUT", "/api/v1/extensions/"+exampleModule+"/configuration", token, map[string]any{"values": map[string]string{"jeton": source.token}}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	search := func() error {
+		_, err := p.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Lumière"})
+		return err
+	}
+	if err := search(); err != nil {
+		t.Fatal(err)
+	}
+	for _, pack := range []f.Package{next, first} {
+		installed, _ := p.installedPackage(ctx)
+		if err := p.removePackage(ctx, installed.Checksum); err != nil {
+			t.Fatal(err)
+		}
+		install(pack)
+		if err := p.setProviderEnabled(ctx, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := search(); !errors.Is(err, errProviderAccessDenied) || (pack.Checksum == next.Checksum && source.seen("other.exemple.invalid")) {
+			t.Fatal("reinstallation used a consent kept from before its removal", pack.Manifest.Descriptor.Version, err)
+		}
+		grant()
+		if err := search(); errors.Is(err, errProviderAccessDenied) {
+			t.Fatal("new consent", err)
+		}
+	}
+	// The key entered before the removal is kept, as documented.
+	if got, _ := p.ReadCredential(ctx); got == "" {
+		t.Fatal("credential lost by the removal")
 	}
 }
 

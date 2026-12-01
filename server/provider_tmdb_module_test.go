@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"mosaune/extensionkit/authorization"
 	"mosaune/extensionkit/packageformat"
 	"net/http"
 	"strings"
@@ -24,8 +25,24 @@ func useTMDBModuleFixture(t *testing.T, p *tmdbProvider, installed bool) {
 		if e = p.installPackage(ctx, pack, "", false); e != nil {
 			t.Fatal(e)
 		}
+		grantTMDBAccess(t, p)
 	}
 	if e := p.setExtension(ctx, true); e != nil {
+		t.Fatal(e)
+	}
+}
+
+// grantTMDBAccess gives the administrator's consent again: a reinstallation
+// never inherits the consent kept after a removal (0.0.107).
+func grantTMDBAccess(t *testing.T, p *tmdbProvider) {
+	t.Helper()
+	ctx := context.Background()
+	access := p.ServiceAccess()
+	state, e := access.read(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = access.apply(ctx, authorization.Patch{Revision: &state.Revision, Granted: state.Requested}); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -83,6 +100,7 @@ func TestTMDBModulePauseAndRemovalSurviveRestart(t *testing.T) {
 	if e = p.installPackage(ctx, pack, "", false); e != nil {
 		t.Fatal(e)
 	}
+	grantTMDBAccess(t, p)
 	// Safe mode still blocks all remote paths.
 	if e = p.setExtension(ctx, true); e != nil {
 		t.Fatal(e)

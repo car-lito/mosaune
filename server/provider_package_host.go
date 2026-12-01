@@ -198,9 +198,12 @@ func (h providerPackageHost) commit(ctx context.Context, tx *sql.Tx, pack, curre
 	if err == nil {
 		err = (authorization.SQLStore{DB: tx}).Register(ctx, pack.Manifest.Descriptor)
 	}
-	// A consent covers the origins it was given for. Until per-source consent
-	// (E3 lot 3), any new or changed origin withdraws the whole grant.
-	if err == nil && current.Checksum != "" && networkWidened(current.Manifest, pack.Manifest) {
+	// A consent covers the origins of the package it was given for. Until
+	// per-source consent (E3 lot 3), any new or changed origin withdraws the
+	// whole grant. A consent kept after a removal (with the module's settings)
+	// never covers a reinstallation: nothing is installed to compare with, so
+	// the new package always starts without network access.
+	if err == nil && (current.Checksum == "" || networkWidened(current.Manifest, pack.Manifest)) {
 		err = revokeServiceAccess(ctx, tx, pack.Manifest.Descriptor.ID)
 	}
 	return err

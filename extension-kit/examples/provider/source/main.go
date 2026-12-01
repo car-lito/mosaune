@@ -16,10 +16,11 @@ import (
 	"strconv"
 )
 
-// Set per release with -ldflags "-X main.buildVersion=…".
+// Set per release with -ldflags "-X main.buildVersion=…". providerID can be
+// changed the same way (-X main.providerID=…) for tests of a second provider.
 var buildVersion = "1.0.0"
 
-const providerID = "exemple"
+var providerID = "exemple"
 
 // References of the fictional catalogue; checked before building a path.
 var reference = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)

@@ -54,7 +54,8 @@ try {
     // Version 1 recognizer fixture for compatibility tests (never shipped).
     wasm('capabilities/recognition/v1/testdata/legacy.wasm', './capabilities/recognition/v1/testdata/legacy');
     // E3 demonstration provider, two releases for update and rollback tests.
-    for (const release of ['1.0.0', '1.1.0']) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w -X main.buildVersion=${release}`, '-o', `examples/provider/module-${release}.wasm`, './examples/provider/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
+    // module-autre announces another provider identity (module collision tests).
+    for (const [name, flags] of [['1.0.0', '-X main.buildVersion=1.0.0'], ['1.1.0', '-X main.buildVersion=1.1.0'], ['autre', '-X main.providerID=autre']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `examples/provider/module-${name}.wasm`, './examples/provider/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
     run(process.execPath, ['node_modules/svelte-check/bin/svelte-check', '--tsconfig', './tsconfig.json']);
     const tests = readdirSync(join(root, 'web/src')).filter(name => name.endsWith('.test.mjs')).sort().map(name => `web/src/${name}`);
     run(process.execPath, ['--test', ...tests]);

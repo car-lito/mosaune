@@ -28,6 +28,7 @@ func TestTransportPackageSettingsAcrossVersions(t *testing.T) {
 	if e = p.installPackage(ctx, old, "", false); e != nil {
 		t.Fatal(e)
 	}
+	grantTMDBAccess(t, p)
 	if _, e = c.db.Exec("PRAGMA user_version=36"); e != nil {
 		t.Fatal(e)
 	}
