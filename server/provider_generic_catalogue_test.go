@@ -11,6 +11,7 @@ import (
 	video "mosaune/extensionkit/capabilities/video/v1"
 	f "mosaune/extensionkit/packageformat"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -187,5 +188,36 @@ func TestDeclaredTrailer(t *testing.T) {
 	}
 	if _, ok := declaredTrailer(nil, good); ok {
 		t.Fatal("trailer without declaration")
+	}
+	// Key in a path segment.
+	path := &f.VideoLinks{Watch: "https://videos.exemple.invalid/voir/", Ref: "ve"}
+	if got, ok := declaredTrailer(path, video.Trailer{Name: "x", URL: path.Watch + "k-1"}); !ok || got.URL != "https://videos.exemple.invalid/voir/k-1" {
+		t.Fatal("path form refused", got)
+	}
+}
+
+// Review of 0.0.108 (#8): a module key can never change the declared scheme
+// or host, neither through the format (ambiguous templates refused) nor, as
+// a second barrier, in the adapter for a template that escaped it.
+func TestTrailerKeepsDeclaredHost(t *testing.T) {
+	m := exampleManifest(t, "1.0.0")
+	m.Provider.Videos.Watch = "https://videos.exemple.invalid"
+	if err := f.ValidateGeneric(m, version); err == nil {
+		t.Fatal("ambiguous watch template accepted")
+	}
+	for _, watch := range []string{"https://videos.exemple.invalid", "https://videos.exemple.invalid:", "https://videos.exemple.invalid/voir"} {
+		guest := video.Trailer{Name: "Trailer", URL: watch + "evil"}
+		got, ok := declaredTrailer(&f.VideoLinks{Watch: watch, Ref: "ve"}, guest)
+		if !ok {
+			continue
+		}
+		declared, _ := url.Parse(watch)
+		actual, err := url.Parse(got.URL)
+		if err != nil || actual.Scheme != declared.Scheme || actual.Host != declared.Host {
+			t.Fatalf("key changes declared origin: declared=%s accepted=%s", watch, got.URL)
+		}
+	}
+	if _, ok := declaredTrailer(&f.VideoLinks{Watch: "https://videos.exemple.invalid", Ref: "ve"}, video.Trailer{Name: "x", URL: "https://videos.exemple.invalidevil"}); ok {
+		t.Fatal("host extended by the key")
 	}
 }

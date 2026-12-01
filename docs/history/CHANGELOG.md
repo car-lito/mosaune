@@ -1,3 +1,11 @@
+## 0.0.109 — domaine des bandes-annonces garanti (E3, lot 2b)
+
+Correction de la 0.0.108 demandée par la revue (Refs #8).
+- **Problème.** Une adresse de bande-annonce déclarée sans séparateur (`https://videos.exemple.invalid`) était acceptée. La clé fournie par le module prolongeait alors le nom de domaine (`…invalidevil`). Il s’agit d’un lien proposé à l’utilisateur. Aucune requête du serveur vers ce domaine ni aucune fuite de secret n’ont été démontrées.
+- **Format.** `watch` doit finir par `/`, la clé occupant un segment du chemin, sans paramètres. Il peut aussi finir par `=` dans ses paramètres, la clé en étant la valeur. Tout autre modèle est refusé : sans séparateur, segment ouvert, paramètre sans `=`, paramètres vides.
+- **Adaptateur.** Seconde barrière : l’adresse finale est analysée, et son schéma comme son domaine doivent être ceux qui sont déclarés, sans identifiants ni fragment.
+- **Tests.** Reproduction de la revue (modèle refusé, et refus par l’adaptateur même pour un modèle qui aurait échappé au format) ; formes valides dans le chemin et dans les paramètres. Non essayé dans le navigateur.
+
 ## 0.0.108 — fonctions déclarées de l’adaptateur générique (E3, lot 2b, étape 1)
 
 Première étape de la migration de TMDB (Refs #3) : les contrats dont TMDB a besoin deviennent des déclarations du paquet, exécutées par l’adaptateur générique.

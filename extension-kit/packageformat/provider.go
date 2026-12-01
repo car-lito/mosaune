@@ -68,7 +68,15 @@ var (
 func (v VideoLinks) validate(m Manifest) error {
 	invalid := errIncompatible
 	u, e := url.Parse(v.Watch)
-	if e != nil || len(v.Watch) > 200 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || !videoRef.MatchString(v.Ref) {
+	if e != nil || len(v.Watch) > 200 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || strings.Contains(v.Watch, "#") || !videoRef.MatchString(v.Ref) {
+		return invalid
+	}
+	// The key may only fill a path segment (watch ends with "/", no query) or
+	// a query value (watch ends with "="). Anything else is ambiguous: with
+	// "https://host" a key would extend the host name itself.
+	pathSlot := u.RawQuery == "" && !u.ForceQuery && strings.HasSuffix(u.Path, "/") && strings.HasSuffix(v.Watch, "/")
+	querySlot := u.RawQuery != "" && strings.HasSuffix(v.Watch, "=")
+	if !pathSlot && !querySlot {
 		return invalid
 	}
 	if v.Thumbnails == "" {

@@ -70,14 +70,21 @@ func TestGenericProviderProfile(t *testing.T) {
 		"identifier without {id}":   func(m *f.Manifest) { m.Identifiers[0].Path = "/oeuvres/identifiants" },
 		"plain watch":               func(m *f.Manifest) { m.Provider.Videos.Watch = "http://videos.exemple.invalid/voir?v=" },
 		"watch fragment":            func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid/#v=" },
-		"bad video ref":             func(m *f.Manifest) { m.Provider.Videos.Ref = "V:" },
-		"thumbnails json":           func(m *f.Manifest) { m.Provider.Videos.Thumbnails = "catalogue" },
-		"thumbnail no key":          func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/vignette.jpg" },
-		"thumbnail two key":         func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/{key}/{key}.jpg" },
-		"thumbnail escape":          func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/../{key}.jpg" },
-		"thumbnail other":           func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/{key}/{size}.jpg" },
-		"path, no source":           func(m *f.Manifest) { m.Provider.Videos.Thumbnails = "" },
-		"declarations, old core":    func(m *f.Manifest) { m.MinCore = "0.0.106" },
+		// Review of 0.0.108 (#8): the key must not be able to extend the host.
+		"watch, no separator":    func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid" },
+		"watch, host port":       func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid:" },
+		"watch, open segment":    func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid/voir" },
+		"watch, query no =":      func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid/voir?v" },
+		"watch, empty query":     func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid/voir?" },
+		"watch, slash + query":   func(m *f.Manifest) { m.Provider.Videos.Watch = "https://videos.exemple.invalid/voir/?v=1&x/" },
+		"bad video ref":          func(m *f.Manifest) { m.Provider.Videos.Ref = "V:" },
+		"thumbnails json":        func(m *f.Manifest) { m.Provider.Videos.Thumbnails = "catalogue" },
+		"thumbnail no key":       func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/vignette.jpg" },
+		"thumbnail two key":      func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/{key}/{key}.jpg" },
+		"thumbnail escape":       func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/../{key}.jpg" },
+		"thumbnail other":        func(m *f.Manifest) { m.Provider.Videos.ThumbnailPath = "/{key}/{size}.jpg" },
+		"path, no source":        func(m *f.Manifest) { m.Provider.Videos.Thumbnails = "" },
+		"declarations, old core": func(m *f.Manifest) { m.MinCore = "0.0.106" },
 	} {
 		m := genericFixture(t)
 		change(&m)
@@ -100,6 +107,14 @@ func TestGenericProviderProfile(t *testing.T) {
 	plain.Descriptor.Capabilities = plain.Descriptor.Capabilities[:3]
 	if err := f.ValidateGeneric(plain, "0.0.108"); err != nil {
 		t.Fatal("0.0.105 form", err)
+	}
+	// The key fills a path segment or a query value.
+	for _, watch := range []string{"https://videos.exemple.invalid/voir/", "https://videos.exemple.invalid/", "https://videos.exemple.invalid/voir?v=", "https://videos.exemple.invalid?v="} {
+		m := genericFixture(t)
+		m.Provider.Videos.Watch = watch
+		if err := f.ValidateGeneric(m, "0.0.108"); err != nil {
+			t.Fatal("valid watch refused:", watch, err)
+		}
 	}
 	// Only profiles or only posters, without discovery.
 	people := genericFixture(t)

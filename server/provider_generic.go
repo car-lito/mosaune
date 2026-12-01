@@ -551,6 +551,13 @@ func declaredTrailer(v *packageformat.VideoLinks, t video.Trailer) (Trailer, boo
 	if !ok || !packageformat.VideoKey.MatchString(key) || strings.TrimSpace(t.Name) == "" {
 		return Trailer{}, false
 	}
+	// Structural check as well as the format's rule: the final address keeps
+	// the declared scheme and authority, whatever the declared template.
+	declared, e1 := url.Parse(v.Watch)
+	final, e2 := url.Parse(v.Watch + key)
+	if e1 != nil || e2 != nil || final.Scheme != declared.Scheme || final.Host != declared.Host || final.User != nil || final.Fragment != "" || declared.Host == "" {
+		return Trailer{}, false
+	}
 	thumbnail := ""
 	if t.Thumbnail != "" {
 		if got, ok := videoThumbnailKey(v, t.Thumbnail); !ok || got != key {
