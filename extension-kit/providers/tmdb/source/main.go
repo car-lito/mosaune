@@ -15,7 +15,17 @@ import (
 )
 
 // Overridden when independently building a provider release.
-var buildVersion = "0.5.0"
+var buildVersion = "0.9.0"
+
+// providerID is announced by the startup check; tests build the module under
+// an isolated identity.
+var providerID = "tmdb"
+
+// get is the module's only network access: metadata.http.v1/get on the
+// declared "api" source. The host adds the key and bounds the request.
+func get(path string, query map[string]string) ([]byte, error) {
+	return sdk.ReadService("metadata.http.v1", "get", map[string]any{"source": "api", "path": path, "query": query})
+}
 
 func limit(s string, n int) string {
 	if len(s) <= n {
@@ -32,7 +42,7 @@ func handle(r protocol.Request) (any, *protocol.Failure) {
 		return handleCatalogue(r)
 	}
 	if r.Capability == "system.health.v1" && r.Operation == "check" {
-		return map[string]string{"version": buildVersion, "provider": "tmdb"}, nil
+		return map[string]string{"version": buildVersion, "provider": providerID}, nil
 	}
 	if r.Capability == video.DetailsCapability {
 		return handleVideo(r)
@@ -62,7 +72,7 @@ func handle(r protocol.Request) (any, *protocol.Failure) {
 		}
 		params[key] = strconv.Itoa(q.Year)
 	}
-	data, err := sdk.ReadService("tmdb.api.v1", "get", map[string]any{"path": path, "query": params})
+	data, err := get(path, params)
 	if err != nil {
 		return fail("provider_unavailable")
 	}

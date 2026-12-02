@@ -24,7 +24,13 @@ const (
 	genericMinCore    = "0.0.105"
 	// Discovery, identifiers, catalogue operations and video links (E3 lot 2b).
 	genericCatalogueMinCore = "0.0.108"
+	// Detail format version and attribution logo (E3 lot 2b, TMDB port).
+	genericPresentationMinCore = "0.0.110"
 )
+
+// AttributionLogo is the grammar of a declared attribution logo: a root file
+// served by Mosaune itself (svg or png), never an outside address.
+var AttributionLogo = regexp.MustCompile(`^/[a-z0-9][a-z0-9-]{0,60}\.(?:svg|png)$`)
 
 // ProviderDeclaration names the provider a generic package serves and what
 // the host may expose. It is signed with the rest of the manifest.
@@ -43,6 +49,12 @@ type ProviderDeclaration struct {
 	// Videos declares the only external video links (trailers) the module may
 	// return; none without it.
 	Videos *VideoLinks `json:"videos,omitempty"`
+	// DetailVersion is the provider's detail format: stored details of an
+	// older version are fetched again when shown. 0 means unversioned.
+	DetailVersion int `json:"detailVersion,omitempty"`
+	// AttributionLogo is a logo the provider's terms require next to its
+	// attribution, served by Mosaune (AttributionLogo grammar).
+	AttributionLogo string `json:"attributionLogo,omitempty"`
 }
 
 // VideoLinks fixes the form of external video links. A link is Watch followed
@@ -110,6 +122,14 @@ func ValidateGeneric(m Manifest, core string) error {
 	extended := len(m.Identifiers) != 0 || m.Discovery != nil || len(p.Catalogue) != 0 || p.Videos != nil
 	if extended && Compare(m.MinCore, genericCatalogueMinCore) < 0 {
 		return errors.New("Ce paquet déclare des fonctions qui demandent Mosaune 0.0.108 ou plus récent.")
+	}
+	if p.DetailVersion != 0 || p.AttributionLogo != "" {
+		if Compare(m.MinCore, genericPresentationMinCore) < 0 {
+			return errors.New("Ce paquet déclare une présentation qui demande Mosaune 0.0.110 ou plus récent.")
+		}
+		if p.DetailVersion < 0 || p.DetailVersion > 1000 || (p.AttributionLogo != "" && !AttributionLogo.MatchString(p.AttributionLogo)) {
+			return invalid
+		}
 	}
 	if p.Website != "" {
 		u, e := url.Parse(p.Website)

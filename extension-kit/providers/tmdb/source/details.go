@@ -6,7 +6,6 @@ import (
 	"fmt"
 	video "mosaune/extensionkit/capabilities/video/v1"
 	"mosaune/extensionkit/protocol"
-	"mosaune/extensionkit/sdk"
 	"net/url"
 	"regexp"
 	"sort"
@@ -117,7 +116,7 @@ func details(s video.Selection) (video.Details, error) {
 				query[k] = v[0]
 			}
 		}
-		raw, err := sdk.ReadService("tmdb.api.v1", "get", map[string]any{"path": endpoint, "query": query})
+		raw, err := get(endpoint, query)
 		if err != nil {
 			return err
 		}

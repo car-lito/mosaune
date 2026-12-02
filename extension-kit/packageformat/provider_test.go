@@ -116,6 +116,30 @@ func TestGenericProviderProfile(t *testing.T) {
 			t.Fatal("valid watch refused:", watch, err)
 		}
 	}
+	// Detail format version and attribution logo (0.0.110).
+	shown := genericFixture(t)
+	shown.MinCore, shown.Provider.DetailVersion, shown.Provider.AttributionLogo = "0.0.110", 2, "/exemple-logo.svg"
+	if err := f.ValidateGeneric(shown, "0.0.110"); err != nil {
+		t.Fatal("presentation", err)
+	}
+	for name, change := range map[string]func(*f.Manifest){
+		"presentation, old core": func(m *f.Manifest) { m.MinCore = "0.0.109" },
+		"negative version":       func(m *f.Manifest) { m.Provider.DetailVersion = -1 },
+		"huge version":           func(m *f.Manifest) { m.Provider.DetailVersion = 1001 },
+		"outside logo":           func(m *f.Manifest) { m.Provider.AttributionLogo = "https://ailleurs.invalid/logo.svg" },
+		"nested logo":            func(m *f.Manifest) { m.Provider.AttributionLogo = "/assets/logo.svg" },
+		"logo escape":            func(m *f.Manifest) { m.Provider.AttributionLogo = "/../logo.svg" },
+		"logo format":            func(m *f.Manifest) { m.Provider.AttributionLogo = "/logo.gif" },
+		"logo hidden":            func(m *f.Manifest) { m.Provider.AttributionLogo = "/.logo.svg" },
+	} {
+		m := shown
+		p := *shown.Provider
+		m.Provider = &p
+		change(&m)
+		if f.ValidateGeneric(m, "0.0.110") == nil {
+			t.Fatal("accepted:", name)
+		}
+	}
 	// Only profiles or only posters, without discovery.
 	people := genericFixture(t)
 	people.Discovery, people.Provider.Catalogue = nil, []string{"profile"}

@@ -1,5 +1,37 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Module TMDB porté sur l’adaptateur générique — 0.0.110
+
+Deux déclarations de présentation, qui exigent `minCore` 0.0.110 :
+
+| Déclaration | Effet | Contrôles de l’hôte |
+|---|---|---|
+| `provider.detailVersion` | Version du format des fiches. Une fiche enregistrée avec une version plus ancienne est redemandée à l’affichage. La fiche reçoit cette version, écrite par l’hôte. | Entier de 0 à 1000 |
+| `provider.attributionLogo` | Logo d’attribution exigé par les conditions de la source | Fichier à la racine servi par Mosaune (`/nom.svg` ou `/nom.png`), jamais une adresse extérieure |
+
+Limite : le logo désigne un fichier déjà servi par Mosaune. Un paquet tiers signé par une clé reconnue pourrait donc afficher le logo d’un autre service à côté de sa propre attribution.
+
+**Module TMDB 0.9.0 (non publié).** `extension-kit/providers/tmdb/source` ne demande plus que `metadata.http.v1/get` sur la source déclarée `api`. `tmdb.GenericManifest` décrit tout ce que l’hôte appliquait en Go :
+- sources ;
+- types servis ;
+- découverte et rangées ;
+- personnes et affiches ;
+- route d’identifiant TVDB ;
+- bandes-annonces YouTube (`watch` = `https://www.youtube.com/watch?v=`, `ref` = `yt`, miniatures `trailers` au chemin `/{key}/hqdefault.jpg`) ;
+- version de fiche 2 et logo.
+
+Sous son identité officielle (`tmdb`, `mosaune.tmdb-search`), ce manifeste est refusé par le profil communautaire : seule la migration officielle contrôlée pourra l’accepter. Les archives signées 0.4.0–0.8.0 restent inchangées et continuent de passer par l’adaptateur TMDB de l’hôte.
+
+**Preuve de non-régression** (`server/provider_tmdb_generic_test.go`). Le module porté est installé par les routes normales sous une identité d’essai (`tmdb-essai`, `org.essai.tmdb`, clé de test) et exécuté par l’adaptateur générique. L’ancien adaptateur exécute le paquet signé 0.8.0. Sur la même source TMDB fictive, les deux donnent des résultats identiques et envoient les mêmes requêtes (chemins, paramètres, authentification) pour :
+- la recherche de films et de séries ;
+- les fiches de film et d’épisode, avec bandes-annonces et repli sur `/videos` ;
+- la découverte et les œuvres similaires ;
+- les trois rangées ;
+- une personne, les affiches et l’identifiant TVDB ;
+- une affiche et une miniature.
+
+Informations du fournisseur, surface de découverte et types d’images : identiques.
+
 ## Fonctions déclarées de l’adaptateur générique — 0.0.108
 
 Contrats ajoutés pour migrer TMDB (E3, lot 2b) sans code propre à un fournisseur. Tous exigent `minCore` 0.0.108 : un cœur plus ancien refuse le paquet au lieu de l’afficher sans ses fonctions.

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	catalog "mosaune/extensionkit/capabilities/videocatalog/v1"
 	"mosaune/extensionkit/protocol"
-	"mosaune/extensionkit/sdk"
 	"regexp"
 	"sort"
 	"strconv"
@@ -90,7 +89,7 @@ func handleCatalogue(r protocol.Request) (any, *protocol.Failure) {
 		path = "/" + kind + "/" + q.ID + "/images"
 		params["language"] = ""
 	}
-	raw, err := sdk.ReadService("tmdb.api.v1", "get", map[string]any{"path": path, "query": params})
+	raw, err := get(path, params)
 	if err != nil {
 		return fail("provider_unavailable")
 	}

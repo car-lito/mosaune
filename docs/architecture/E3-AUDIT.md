@@ -86,8 +86,11 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
 - **Lot 2b — TMDB sur l’adaptateur générique (en cours, Refs #3).**
   - **0.0.108, contrats :** découverte et rangées, personnes, affiches, routes d’identifiants et liens vidéo sont des déclarations du paquet (`minCore` 0.0.108), exécutées par `server/provider_generic_catalogue.go`. Ils sont prouvés avec le paquet d’exemple contre la source fictive.
   - **0.0.109 (revue, #8) :** l’adresse déclarée des bandes-annonces doit placer la clé dans un segment ou une valeur de paramètre, et l’hôte vérifie le domaine final.
+  - **0.0.110, module porté :**
+    - le programme TMDB n’utilise plus que `metadata.http.v1` ;
+    - `tmdb.GenericManifest` le décrit entièrement, avec en plus la version des fiches et le logo d’attribution ;
+    - sous une identité d’essai, il donne les mêmes résultats et requêtes que le paquet 0.8.0 exécuté par l’adaptateur TMDB.
   - **À faire :**
-    - porter le module TMDB sur `metadata.http.v1` et ces déclarations ;
     - préparer la migration officielle avec une clé de test. Elle doit s’appuyer sur la signature autorisée et la propriété enregistrée du module (`provider_modules`), sans ouvrir `mosaune.*` aux paquets communautaires. Elle ne doit réactiver ni un paquet retiré, ni un paquet désactivé, ni un choix explicite ;
     - signer le paquet officiel (propriétaire) ;
     - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.

@@ -121,6 +121,8 @@ func (p *genericProvider) Info() ProviderInfo {
 	info.Kinds = append(info.Kinds, m.Provider.Kinds...)
 	info.Website = m.Provider.Website
 	info.Attribution = m.Provider.Attribution
+	info.AttributionLogo = m.Provider.AttributionLogo
+	info.DetailVersion = m.Provider.DetailVersion
 	if m.Transport != nil {
 		for _, s := range m.Transport.Sources {
 			if u, e := url.Parse(s.BaseURL); e == nil {
@@ -440,9 +442,11 @@ func (p *genericProvider) Details(ctx context.Context, _ string, s MetadataSelec
 			return Metadata{}, errors.New("Sélection invalide pour ce fournisseur.")
 		}
 		var videos *packageformat.VideoLinks
+		detailVersion := 0
 		raw, err := p.call(ctx, video.DetailsCapability, "details", func(t transport.Profile, pack packageformat.Package) (any, error) {
 			selection.Language = t.Language
 			videos = pack.Manifest.Provider.Videos
+			detailVersion = pack.Manifest.Provider.DetailVersion
 			return selection, nil
 		}, genericDetailsBudget)
 		if err != nil {
@@ -486,6 +490,7 @@ func (p *genericProvider) Details(ctx context.Context, _ string, s MetadataSelec
 		m.Provider = p.id
 		m.ProviderID = s.ID
 		m.MatchState = "matched"
+		m.DetailVersion = detailVersion
 		m.Origins = map[string]string{"title": p.id, "year": p.id, "overview": p.id, "cast": p.id, "genres": p.id, "image": p.id}
 		return m, nil
 	})

@@ -1,3 +1,20 @@
+## 0.0.110 — module TMDB porté sur l’adaptateur générique (E3, lot 2b, étape 2)
+
+Deuxième étape de la migration de TMDB (Refs #3).
+- **Module.** Le programme TMDB (`extension-kit/providers/tmdb/source`, 0.9.0, non publié) ne passe plus par le service propre à TMDB (`tmdb.api.v1`). Il ne demande plus que `metadata.http.v1/get` sur la source déclarée `api`. Ses règles de recherche, de fiche et de catalogue sont inchangées.
+- **Déclarations.** `tmdb.GenericManifest` décrit le module pour l’adaptateur générique. Deux déclarations sont ajoutées au format (`minCore` 0.0.110) :
+  - `provider.detailVersion` : version des fiches, qui déclenche leur rafraîchissement ;
+  - `provider.attributionLogo` : logo exigé par les conditions de TMDB, fichier servi par Mosaune.
+- **Compatibilité.**
+  - Les archives signées 0.4.0–0.8.0 ne sont pas modifiées et restent exécutées par l’adaptateur TMDB de l’hôte.
+  - L’identité officielle reste refusée par le profil communautaire.
+  - Aucune installation existante n’est migrée dans cette version.
+- **Tests.**
+  - Le module porté est installé sous une identité d’essai, avec une clé de test, puis exécuté par l’adaptateur générique.
+  - Il donne les mêmes résultats et envoie les mêmes requêtes que le paquet 0.8.0 exécuté par l’ancien adaptateur. La comparaison couvre recherche, fiches, épisode, bandes-annonces, découverte, œuvres similaires, rangées, personne, affiches, identifiant TVDB et images.
+  - Les nouveaux cas du format ont aussi leurs tests.
+- **Non inclus :** migration officielle des installations existantes, signature officielle (propriétaire) et retrait du Go propre à TMDB. Non essayé dans le navigateur.
+
 ## 0.0.109 — domaine des bandes-annonces garanti (E3, lot 2b)
 
 Correction de la 0.0.108 demandée par la revue (Refs #8).

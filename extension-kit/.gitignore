@@ -1,6 +1,7 @@
 /examples/demo/provider.wasm
 /runtime/testdata/probe.wasm
 /providers/tmdb/provider.wasm
+/providers/tmdb/module-*.wasm
 /modules/*/recognizer.wasm
 /examples/recognition/module.wasm
 /modules/audiotags/tags.wasm
