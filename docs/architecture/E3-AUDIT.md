@@ -99,7 +99,37 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **À faire :**
     - signer le paquet officiel (propriétaire) ;
     - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.
-- **Lot 2c :** MusicBrainz (décision du propriétaire).
+- **Lot 2c — MusicBrainz sur l’adaptateur générique (audit du 4 décembre 2026, base 0.0.114).**
+
+  **Déjà extrait.** Le composant `metadata.music-results.v1` (famille Musique, emplacement `music-results`) est un module WASI remplaçable. Il prépare les requêtes MusicBrainz (`plan`), interprète les réponses (`decode`) et pilote les images (`visual` : pochettes Cover Art Archive, portraits MusicBrainz → Wikidata → Commons). Il déclare aussi son profil de transport (`describe-transport`).
+
+  **Encore propre à MusicBrainz dans le serveur ou les contrats :**
+
+  | Où | Constat |
+  |---|---|
+  | `provider_musicbrainz*.go` | Identité, nom, attribution et domaines écrits en Go. Grammaire des identifiants (`mbID`). Assemblage des fonctions : découverte, œuvres similaires (via l’artiste d’un album), rangée « prochaines sorties » d’un artiste, profil (artiste, discographie, photo et crédits), correspondance d’albums (lecture d’une adresse `musicbrainz.org/release/…`), identification d’artistes. |
+  | `music_transport.go` | Les six sources sont fixées par l’hôte (`validateMusicTransport`). La redirection Cover Art Archive → `archive.org` et la liste des redirections permises sont écrites en Go. |
+  | `capabilities/musicresults/v1` | Les plans sont validés avec des chemins MusicBrainz (`release`, `artist`) et des sources nommées. Paramètres de l’API Commons et adresses Wikimedia sont fixés dans le contrat. |
+  | Composition | `musicbrainz` figure dans la liste des adaptateurs approuvés ; le cache et les adresses d’images portent ce nom. |
+
+  **Écart avec l’adaptateur générique.** `metadata.v1` ne sert que Films et Séries, avec des contrats vidéo. La musique demande d’autres contrats :
+  - éditions avec pistes ;
+  - correspondance d’albums et identification d’artistes ;
+  - profil d’artiste avec photo créditée ;
+  - rangée dépendant d’un artiste ;
+  - images en plusieurs étapes à travers plusieurs sources, avec des redirections entre origines ;
+  - une cadence imposée par la source (1,1 s).
+
+  **Découpage proposé (à valider) :**
+  1. **Contrats.** Étendre le profil générique aux fournisseurs musicaux : opérations déclarées, sources et redirections déclarées par source, parcours d’images borné (étapes, durée) comme primitive commune sans nom de source. Preuve avec un paquet d’exemple musical contre une source fictive locale, sans nom de fournisseur dans le serveur.
+  2. **Portage.** Construire un paquet fournisseur MusicBrainz à partir du composant existant, puis comparer ses résultats et requêtes à l’adaptateur actuel (comme TMDB en 0.0.110).
+  3. **Migration officielle contrôlée.** Choix, activation, accords et version conservés, sur le modèle de l’emplacement TMDB.
+  4. **Retrait** de `provider_musicbrainz*.go` et des noms MusicBrainz du contrat `musicresults`, après recette.
+
+  **Décisions du propriétaire avant tout code :**
+  - **Où vit la logique musicale.** (A) Dans un paquet fournisseur, comme TMDB : le composant `music-results` de la famille Musique est remplacé ou réduit. (B) Dans le composant de la famille : le serveur devient un hôte générique piloté par le composant sélectionné. A suit le modèle TMDB, B change moins l’existant.
+  - **Redirections entre origines** (Cover Art Archive → `archive.org`). Faut-il les déclarer par source dans le profil de transport ? Ce serait une extension générique de sécurité.
+  - **Parcours d’images en plusieurs étapes.** Primitive commune offerte à tout fournisseur, ou réservée aux paquets officiels ?
 
 ## Décisions du propriétaire (30 novembre 2026)
 
