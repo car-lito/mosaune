@@ -1,10 +1,11 @@
 ## 0.0.118 — corrections de la revue des fournisseurs musicaux (E3, lot 2c)
 
-Revue de la 0.0.117 (Refs #11, #12, #13, #3).
+Revue de la 0.0.117 (Refs #11, #12, #13, #14, #3).
 - **#11.** Les capacités musicales annoncées viennent du paquet installé : `albumMatchModes` (`id` toujours, `title` avec `match`, `link` avec `link`) et l’identification d’artistes seulement si elle est déclarée. Les routes et le formulaire de correspondance suivent la même règle. Une recherche non offerte est refusée en 400 avant toute requête.
 - **#12.** Le portrait crédité est résolu une seule fois avec son crédit, enregistré dans le stockage d’images commun, puis servi par une adresse liée à cette image précise, sans relancer le parcours.
 - **#13.** Une rangée interprète son paramètre (artiste ou type) d’après sa déclaration dans le paquet appelé. `music` est un identifiant d’artiste valide.
-- **Tests** : annonce HTTP et appels réels par sous-ensembles d’opérations, après mise à jour et restauration ; portrait avec source changeante, cache rempli, panne et interruption ; rangées par artiste et par type. Interface : vérification Svelte et tests web.
+- **#14.** Un parcours d’images interrompu par son délai répond toujours « Recherche d’image trop longue », même quand l’expiration survient au démarrage du moteur ou pendant la lecture des réglages. Auparavant, une erreur dérivée pouvait remplacer cette cause, par exemple un faux conseil de restaurer le paquet. C’est la cause de l’échec Windows de la CI 0.0.117. Sans interruption, l’erreur propre à l’étape reste inchangée. Une désactivation, un retrait d’accord ou un changement de paquet gardent leur propre cause.
+- **Tests** : annonce HTTP et appels réels par sous-ensembles d’opérations, après mise à jour et restauration ; portrait avec source changeante, cache rempli, panne et interruption ; rangées par artiste et par type ; expiration avant toute requête, moteur froid et chaud, et pendant une requête bloquée. Interface : vérification Svelte et tests web.
 
 ## 0.0.117 — fournisseurs musicaux sur l’adaptateur générique (E3, lot 2c)
 

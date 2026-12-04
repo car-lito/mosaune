@@ -234,6 +234,42 @@ func TestVisualWorkflow(t *testing.T) {
 			t.Fatal("duration", limit, err)
 		}
 	}
+	// An expiry before any request, while the engine starts (cold) or with
+	// the engine already running (warm), keeps its cause: never an engine,
+	// settings or context error (#14). No assumption on where 1 ns lands.
+	for _, cold := range []bool{true, false} {
+		if !cold { // start the engine with a successful workflow
+			genericVisualTimeout = 20 * time.Second
+			if _, _, err = p.VisualImage(ctx, "visual:portrait/p-1"); err != nil {
+				t.Fatal("warm up", err)
+			}
+			p.mu.Lock()
+			warm := p.engine != nil
+			p.mu.Unlock()
+			if !warm {
+				t.Fatal("engine not running after warm up")
+			}
+		}
+		genericVisualTimeout = time.Nanosecond
+		for i := range 20 {
+			if cold {
+				p.closeEngine()
+			}
+			err = waitVisual(t, "expiry before request", func() error {
+				_, _, e := p.VisualImage(ctx, "visual:portrait/p-1")
+				return e
+			})
+			if !errors.Is(err, errVisualTooLong) {
+				genericVisualTimeout = 20 * time.Second
+				t.Fatal("expiry before request", cold, i, err)
+			}
+		}
+	}
+	genericVisualTimeout = 20 * time.Second
+	// Without interruption, the step's own error is kept.
+	if _, _, err = p.VisualImage(ctx, "visual:portrait/p-4"); !errors.Is(err, errVisualRefused) {
+		t.Fatal("uninterrupted error", err)
+	}
 	// Invalid or undeclared references.
 	for _, ref := range []string{"visual:../x", "visual:", "visual:a//b", "visual:a b"} {
 		if p.validImage(ref) || p.ImageReferenceKinds(ref) != nil {

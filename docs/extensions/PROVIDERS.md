@@ -17,6 +17,7 @@ Revue de la 0.0.117 (#11, #12, #13).
   - Une image inconnue ou demandée pour une autre référence répond 404.
   - Une interruption pendant le parcours n’enregistre rien.
 - **Sélection d’après la déclaration (#13).** Le sens du paramètre d’une rangée (artiste ou type) vient de la déclaration de la rangée dans le paquet réellement appelé, jamais de sa valeur. `music` reste un identifiant d’artiste valide. Une rangée choisie par type refuse un artiste.
+- **Cause d’une interruption (#14).** Dès que le contexte d’un parcours d’images est interrompu, l’hôte renvoie la cause de l’interruption, quelle que soit l’étape qui échoue : démarrage du moteur, réglages, requête. Il s’agit du délai total (« trop longue ») ou de la cause de l’appelant : désactivation, accord retiré, paquet changé. Une erreur survenue sans interruption reste celle de l’étape.
 - **Exemple.** Le paquet musical fictif déclare en plus la rangée `nouveautes`, choisie par type.
 - **Preuves** (`provider_music_review_test.go`, reprises des reproductions de la revue) :
   - annonce HTTP et appels réels avec sept sous-ensembles d’opérations, après installation, mise à jour et restauration ;

@@ -59,6 +59,24 @@ func (p *genericProvider) runVisual(ctx context.Context, ref string) ([]byte, vi
 	}
 	ctx, cancel := context.WithTimeoutCause(ctx, genericVisualTimeout, errVisualTooLong)
 	defer cancel()
+	data, credit, err := p.visualSteps(ctx, ref)
+	if err != nil {
+		// Once the workflow's context is interrupted, any step may fail with a
+		// derived error (engine start, settings read, request): report the
+		// interruption itself, whether the deadline or the caller's cause
+		// (deactivation, consent, package change). An uninterrupted context
+		// keeps the step's own error (#14).
+		if cause := context.Cause(ctx); cause != nil {
+			return nil, none, cause
+		}
+		return nil, none, err
+	}
+	return data, credit, nil
+}
+
+// visualSteps runs the bounded step loop under the workflow's context.
+func (p *genericProvider) visualSteps(ctx context.Context, ref string) ([]byte, visual.Credit, error) {
+	var none visual.Credit
 	q := visual.Query{Ref: ref}
 	total := 0
 	for range visual.MaxSteps {
@@ -125,9 +143,6 @@ func (p *genericProvider) runVisual(ctx context.Context, ref string) ([]byte, vi
 			return nil, none, errVisualTooLarge
 		}
 		q = visual.Query{Ref: ref, State: step.State, Status: 200, Body: body}
-	}
-	if cause := context.Cause(ctx); cause != nil {
-		return nil, none, cause
 	}
 	return nil, none, errVisualTooMany
 }
