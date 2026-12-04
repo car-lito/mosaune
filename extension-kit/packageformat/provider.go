@@ -28,6 +28,9 @@ const (
 	genericPresentationMinCore = "0.0.110"
 	// Redirect origins declared per transport source (E3 lot 2c).
 	genericRedirectsMinCore = "0.0.115"
+	// Multi-step image workflow (E3 lot 2c).
+	genericVisualsMinCore = "0.0.116"
+	visualCapability      = "metadata.visual.v1"
 )
 
 // AttributionLogo is the grammar of a declared attribution logo: a root file
@@ -57,6 +60,10 @@ type ProviderDeclaration struct {
 	// AttributionLogo is a logo the provider's terms require next to its
 	// attribution, served by Mosaune (AttributionLogo grammar).
 	AttributionLogo string `json:"attributionLogo,omitempty"`
+	// Visuals declares the common multi-step image workflow
+	// (metadata.visual.v1): image references "visual:…" are resolved by the
+	// module step by step, on declared sources, within the host's bounds.
+	Visuals bool `json:"visuals,omitempty"`
 }
 
 // VideoLinks fixes the form of external video links. A link is Watch followed
@@ -156,6 +163,9 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 			}
 		}
 	}
+	if p.Visuals && (Compare(m.MinCore, genericVisualsMinCore) < 0 || m.Transport == nil) {
+		return errors.New("Ce paquet déclare des images en plusieurs étapes qui demandent Mosaune 0.0.116 ou plus récent.")
+	}
 	if p.Website != "" {
 		u, e := url.Parse(p.Website)
 		if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
@@ -185,7 +195,10 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 	catalogue := m.Discovery != nil || len(p.Catalogue) != 0
 	expected := 3
 	if catalogue {
-		expected = 4
+		expected++
+	}
+	if p.Visuals {
+		expected++
 	}
 	if len(d.Dependencies) != 0 || len(d.Capabilities) != expected {
 		return invalid
@@ -194,7 +207,7 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 	for _, c := range d.Capabilities {
 		caps[c] = true
 	}
-	if !caps[HealthCapability] || !caps[searchCapability] || !caps[detailsCapability] || catalogue != caps[catalogCapability] {
+	if !caps[HealthCapability] || !caps[searchCapability] || !caps[detailsCapability] || catalogue != caps[catalogCapability] || p.Visuals != caps[visualCapability] {
 		return invalid
 	}
 	operations := map[string]bool{}

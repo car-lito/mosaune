@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"mosaune/extensionkit/authorization"
+	visual "mosaune/extensionkit/capabilities/visual/v1"
 	"mosaune/extensionkit/configuration"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
 	bundled "mosaune/extensionkit/providers/tmdb"
 	runtime "mosaune/extensionkit/runtime"
 	"mosaune/resources"
+	"slices"
 	"strings"
 	"time"
 )
@@ -83,6 +85,11 @@ func prepareProviderEngineFor(ctx context.Context, provider string, d protocol.D
 	limits := runtime.DefaultLimits()
 	limits.Modules = 1
 	limits.Timeout = 15 * time.Second
+	// An image workflow step carries one JSON reply (visual.MaxBody) to the
+	// module, as the music component's input limit already allows.
+	if slices.Contains(d.Capabilities, visual.Capability) {
+		limits.InputBytes = 1 << 20
+	}
 	engine, err := runtime.New(context.Background(), limits)
 	if err == nil {
 		err = engine.Load(ctx, d, code)

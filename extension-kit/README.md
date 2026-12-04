@@ -71,6 +71,7 @@ La démonstration cherche « Voyage », reçoit la fiche fictive « Voyage sous 
 |---|---|
 | protocol | Enveloppes de messages, version du protocole, identité de la demande et erreurs |
 | capabilities/metadata/v1 | Modèles et validations pour recherche et fiche simple de métadonnées |
+| capabilities/visual/v1 | Parcours d’images en plusieurs étapes, commun aux fournisseurs déclarés (0.0.116) |
 | sdk | Aide facultative pour écrire une extension en Go |
 | runtime | Chargement et exécution WASI, annulation et limites choisies par l’hôte |
 | services | Contrat d’accès aux fonctions hôte explicitement autorisées |

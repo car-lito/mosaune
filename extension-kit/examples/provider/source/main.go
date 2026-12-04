@@ -10,11 +10,13 @@ import (
 	metadata "mosaune/extensionkit/capabilities/metadata/v1"
 	video "mosaune/extensionkit/capabilities/video/v1"
 	catalog "mosaune/extensionkit/capabilities/videocatalog/v1"
+	visual "mosaune/extensionkit/capabilities/visual/v1"
 	"mosaune/extensionkit/protocol"
 	"mosaune/extensionkit/sdk"
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Set per release with -ldflags "-X main.buildVersion=…". providerID can be
@@ -209,6 +211,63 @@ func catalogue(r protocol.Request) (any, *protocol.Failure) {
 	return out, nil
 }
 
+// visualStep drives the common image workflow (metadata.visual.v1). It only
+// decides: the host executes each request on a declared source and returns
+// the JSON reply at the next step. Portraits: the catalogue gives the image
+// address and its credit; without one, a default image, else nothing. The
+// other references exist for the host's bound and refusal tests.
+func visualStep(r protocol.Request) (any, *protocol.Failure) {
+	var q visual.Query
+	if protocol.DecodeOne(r.Payload, &q) != nil || q.Validate() != nil {
+		return fail("invalid_query")
+	}
+	kind, ref, _ := strings.Cut(strings.TrimPrefix(q.Ref, visual.Prefix), "/")
+	if !reference.MatchString(ref) {
+		return fail("invalid_query")
+	}
+	state := ""
+	_ = json.Unmarshal(q.State, &state)
+	step := func(next string, f visual.Fetch) visual.Step {
+		raw, _ := json.Marshal(next)
+		return visual.Step{Fetch: &f, State: raw}
+	}
+	switch kind {
+	case "portrait":
+		switch {
+		case state == "":
+			return step("fiche", visual.Fetch{Source: "catalogue", Path: "/personnes/" + ref + "/portrait"}), nil
+		case state == "fiche" && q.Status == 200:
+			var reply struct {
+				Fichier string `json:"fichier"`
+				Auteur  string `json:"auteur"`
+				Licence string `json:"licence"`
+				Page    string `json:"page"`
+			}
+			if json.Unmarshal(q.Body, &reply) != nil || reply.Fichier == "" {
+				return visual.Step{Missing: true}, nil
+			}
+			s := step("image", visual.Fetch{Source: "images", URL: reply.Fichier, Image: true})
+			s.Credit = &visual.Credit{Author: reply.Auteur, License: reply.Licence, Page: reply.Page}
+			return s, nil
+		case state == "fiche" || state == "image":
+			// No entry or image not found: the default portrait, once.
+			return step("defaut", visual.Fetch{Source: "images", Path: "/portraits/defaut.jpg", Image: true}), nil
+		}
+		return visual.Step{Missing: true}, nil
+	case "boucle":
+		return step("boucle", visual.Fetch{Source: "catalogue", Path: "/boucle"}), nil
+	case "lourd":
+		return step("lourd", visual.Fetch{Source: "catalogue", Path: "/lourd"}), nil
+	case "ailleurs":
+		return step("", visual.Fetch{Source: "images", URL: "https://autre.exemple.invalid/x.jpg", Image: true}), nil
+	case "json":
+		return step("", visual.Fetch{Source: "catalogue", Path: "/personnes/" + ref + "/portrait", Image: true}), nil
+	case "inconnue":
+		return step("", visual.Fetch{Source: "inconnue", Path: "/x"}), nil
+	}
+	return visual.Step{Missing: true}, nil
+}
+
 func handle(r protocol.Request) (any, *protocol.Failure) {
 	switch {
 	case r.Capability == "system.health.v1" && r.Operation == "check":
@@ -219,8 +278,12 @@ func handle(r protocol.Request) (any, *protocol.Failure) {
 		return details(r)
 	case r.Capability == catalog.Capability:
 		return catalogue(r)
+	case r.Capability == visual.Capability && r.Operation == visual.Operation:
+		return visualStep(r)
 	}
 	return fail("unsupported_operation")
 }
 
-func main() { _ = sdk.Serve(os.Stdin, os.Stdout, handle) }
+// The larger envelope carries one image workflow reply (visual.MaxBody);
+// the host keeps 64 KiB for packages that do not declare the workflow.
+func main() { _ = sdk.ServeSized(os.Stdin, os.Stdout, 1<<20, handle) }

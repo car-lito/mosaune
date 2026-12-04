@@ -7,6 +7,7 @@ Source **fictive**, sans service réel. Elle prouve qu’un fournisseur inconnu 
 - **0.0.103 (lot 1) :** installation, mise à jour, restauration et retrait par l’installateur générique.
 - **0.0.105 (lot 2a) :** recherche, fiche, images, réglages et accès en ligne par l’adaptateur générique. Les tests serveur signent ce paquet avec une clé de test et servent la source fictive localement.
 - **0.0.108 (lot 2b) :** fonctions déclarées (découverte, rangée, personnes, affiches, identifiants, bandes-annonces).
+- **0.0.115–0.0.116 (lot 2c) :** le module répond aussi aux étapes du parcours d’images (`metadata.visual.v1`, références `visual:portrait/…`). Le manifeste publié ne le déclare pas ; les tests ajoutent la déclaration, ou un miroir de redirection, à une copie signée d’une clé de test. Le module lit une enveloppe de 1 Mio pour recevoir une réponse JSON du parcours.
 
 Trois modules sont compilés par `node scripts/project.mjs check` (`module-1.0.0.wasm`, `module-1.1.0.wasm`, et `module-autre.wasm`, qui annonce l’identité `autre` pour les tests de collision ; non suivis par Git) :
 

@@ -8,6 +8,7 @@ import (
 	"log"
 	metadata "mosaune/extensionkit/capabilities/metadata/v1"
 	video "mosaune/extensionkit/capabilities/video/v1"
+	visual "mosaune/extensionkit/capabilities/visual/v1"
 	"mosaune/extensionkit/configuration"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
@@ -471,7 +472,11 @@ func (p *genericProvider) call(ctx context.Context, capability, operation string
 	raw, _ := json.Marshal(input)
 	var serviceErr error
 	grants := runtime.ServiceGrants{}
-	if len(pack.Manifest.Descriptor.Services) == 1 {
+	// Budget 0: the module only decides (image workflow steps); the host runs
+	// the requests, so no service is granted during the call.
+	if budget == 0 {
+		budget = 1
+	} else if len(pack.Manifest.Descriptor.Services) == 1 {
 		grants[packageformat.HTTPService] = func(call context.Context, op string, request json.RawMessage) (json.RawMessage, error) {
 			body, e := p.fetch(call, pack, profile, op, request)
 			if e != nil && serviceErr == nil {
@@ -526,6 +531,9 @@ func (p *genericProvider) validImage(ref string) bool {
 		return true
 	}
 	m, _ := p.manifest()
+	if strings.HasPrefix(ref, visual.Prefix) {
+		return visualRef(m, ref)
+	}
 	return m.Provider != nil && m.Provider.Images != "" && genericImageRef.MatchString(ref) && !strings.Contains(ref, "//") && !strings.Contains(ref, "/.")
 }
 
@@ -596,6 +604,10 @@ func (p *genericProvider) Artwork(ctx context.Context, _ string, ref string) ([]
 		m, pack := p.manifest()
 		if pack == nil || p.owner.extensionSafeMode {
 			return nil, errProviderModuleUnavailable
+		}
+		if strings.HasPrefix(ref, visual.Prefix) {
+			data, _, err := p.runVisual(ctx, ref)
+			return data, err
 		}
 		sourceID, path := m.Provider.Images, ref
 		if key, ok := videoThumbnailKey(m.Provider.Videos, ref); ok {

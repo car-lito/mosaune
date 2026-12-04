@@ -1,3 +1,14 @@
+## 0.0.116 — images en plusieurs étapes, capacité commune (E3, lot 2c)
+
+Deuxième brique du portage de MusicBrainz, selon la décision du propriétaire du 4 décembre 2026 (Refs #3).
+- **Contrat `metadata.visual.v1`.** Un paquet qui déclare `provider.visuals` résout ses images `visual:…` étape par étape. Le module choisit chaque requête d’après la réponse précédente : JSON sur une source déclarée, puis image sur une source d’images déclarée (chemin, ou adresse sous son adresse de base), ou « aucune image ». Il garde l’interprétation des réponses et les crédits (auteur, licence, page).
+- **Contrôles de l’hôte, identiques pour tous les paquets :**
+  - six étapes, 1 Mio de réponses cumulées, vingt secondes au total ;
+  - aucun octet d’image ni clé transmis au module, aucun service réseau pendant une étape ;
+  - arrêt sans résultat à la désactivation, au retrait de l’accord ou au changement de paquet.
+- **Compatibilité.** `minCore` 0.0.116 et capacité déclarée sont exigés. Le moteur d’un paquet qui déclare le parcours accepte une entrée de 1 Mio, les autres gardent 64 Kio. Le composant MusicBrainz actuel est inchangé.
+- **Tests** : contrat (`capabilities/visual`), règles de déclaration et parcours complet avec le paquet d’exemple contre une source fictive locale (`TestVisualWorkflow`, `TestVisualDeclaration`).
+
 ## 0.0.115 — redirections déclarées par source (E3, lot 2c)
 
 Première brique du portage de MusicBrainz sur l’adaptateur générique, selon les décisions du propriétaire du 4 décembre 2026 (Refs #3).
