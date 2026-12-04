@@ -32,7 +32,8 @@ func visualRef(m packageformat.Manifest, ref string) bool {
 
 // VisualImage runs the declared image workflow for one reference and returns
 // the image with the credit the module read. Like every call, it stops on
-// deactivation, consent withdrawal or package change, and keeps nothing.
+// deactivation, consent withdrawal or package change and returns nothing; a
+// JSON reply already cached by a finished step stays in the shared cache.
 func (p *genericProvider) VisualImage(ctx context.Context, ref string) ([]byte, visual.Credit, error) {
 	type image struct {
 		data   []byte

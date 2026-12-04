@@ -19,11 +19,11 @@ Deuxième brique du lot 2c. Le parcours d’images en plusieurs étapes (`metada
   - vingt secondes au total, en plus du délai de chaque requête ;
   - une seule image, bornée par sa source.
   Le moteur d’un paquet qui déclare le parcours accepte une entrée de 1 Mio, comme le composant Musique ; les autres gardent 64 Kio.
-- **Arrêt.** Le parcours entier est un seul appel du fournisseur. La désactivation, le retrait de l’accord ou un changement de paquet l’interrompent, et rien n’en est gardé.
+- **Arrêt.** Le parcours entier est un seul appel du fournisseur. La désactivation, le retrait de l’accord ou un changement de paquet l’interrompent : aucune image ni aucun crédit n’est rendu. Une réponse JSON d’une étape déjà terminée a pu entrer dans le cache commun, si sa source déclare une durée de cache ; l’interruption ne l’efface pas.
 - **Preuve** (`provider_visual_test.go`), avec le paquet d’exemple installé par les routes normales et une source fictive locale :
   - refus sans accord ; portrait en deux étapes, avec son crédit ; replis après un 404 JSON et après un 404 d’image ;
   - refus d’une adresse d’une autre origine, d’une image demandée à une source JSON et d’une source inconnue ;
-  - arrêt au-delà de six étapes, de 1 Mio cumulé et de la durée totale ;
+  - arrêt au-delà de six étapes, de 1 Mio de réponses JSON cumulées et de la durée totale ;
   - interruption par désactivation, retrait de l’accord et mise à jour vers une version sans parcours ; les références sont ensuite refusées.
 
 ## Redirections déclarées par source — 0.0.115
