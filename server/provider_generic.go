@@ -118,6 +118,23 @@ func (p *genericProvider) host() providerPackageHost {
 	return h
 }
 
+// replaced reports a stopped adapter (replaced by a recomposition, or shut
+// down): it accepts no mutation any more.
+func (p *genericProvider) replaced() bool {
+	p.state.mu.Lock()
+	defer p.state.mu.Unlock()
+	return p.state.closed
+}
+
+// loadedChecksum is the package this adapter runs ("" when none).
+func (p *genericProvider) loadedChecksum() string {
+	_, pack := p.manifest()
+	if pack == nil {
+		return ""
+	}
+	return pack.Checksum
+}
+
 func (p *genericProvider) repositoryPackageIDs() []string {
 	return append([]string(nil), p.repositoryIDs...)
 }
@@ -194,7 +211,12 @@ func (p *genericProvider) StartMetadataProvider(ctx context.Context) error {
 }
 
 func (p *genericProvider) CloseMetadataProvider() error {
+	// Under the mutations' lock: an activation, consent or package change is
+	// either finished (committed before a replacing adapter loads the stored
+	// state) or refused afterwards as replaced (#9, #10).
+	p.state.changes.Lock()
 	p.state.stop()
+	p.state.changes.Unlock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.engine != nil {
@@ -219,10 +241,7 @@ func (p *genericProvider) closeEngine() {
 func (p *genericProvider) setProviderEnabled(ctx context.Context, enabled bool) error {
 	p.state.changes.Lock()
 	defer p.state.changes.Unlock()
-	p.state.mu.Lock()
-	closed := p.state.closed
-	p.state.mu.Unlock()
-	if closed { // replaced adapter, even without a package left to write for
+	if p.replaced() { // replaced adapter, even without a package left to write for
 		return errProviderReplaced
 	}
 	_, pack := p.manifest()
@@ -722,6 +741,9 @@ func (p *genericProvider) installPackage(ctx context.Context, pack packageformat
 	}
 	p.state.changes.Lock()
 	defer p.state.changes.Unlock()
+	if p.replaced() {
+		return errProviderReplaced
+	}
 	select {
 	case p.gate <- struct{}{}:
 	case <-ctx.Done():
@@ -792,6 +814,9 @@ func (p *genericProvider) rollbackPackage(ctx context.Context, current, previous
 func (p *genericProvider) removePackage(ctx context.Context, checksum string) error {
 	p.state.changes.Lock()
 	defer p.state.changes.Unlock()
+	if p.replaced() {
+		return errProviderReplaced
+	}
 	select {
 	case p.gate <- struct{}{}:
 	case <-ctx.Done():

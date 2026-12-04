@@ -49,8 +49,12 @@ func suppliedMetadataProviders() []metadataProviderFactory {
 			p.keys = c.officialKeys
 			return p, nil
 		}, Serves: func(c *catalog, p MetadataProvider) bool {
-			_, generic := p.(*genericProvider)
-			return generic == tmdbSlotGeneric(c)
+			stored, generic := tmdbSlotPackage(c)
+			if g, ok := p.(*genericProvider); ok {
+				// The generic adapter must run exactly the stored package (#10).
+				return generic && g.loadedChecksum() == stored
+			}
+			return !generic // the TMDB adapter reads its package at each start
 		}},
 		{ID: "musicbrainz", Create: func(c *catalog) (metadataProviderRuntime, error) {
 			p := newMusicBrainzProvider(c.db)

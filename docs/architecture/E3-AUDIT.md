@@ -94,7 +94,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
     - l’emplacement TMDB accepte une version `metadata.v1` seulement si elle a une signature officielle, l’identité exacte et la propriété du module ; il change alors d’adaptateur ;
     - les choix sont conservés ; l’accès `metadata.http.v1`, plus large, attend un nouvel accord ;
     - l’outil de fabrication produit et vérifie le paquet générique.
-  - **0.0.112 (revue, #9) :** une commande reçue pendant un changement d’adaptateur s’applique à l’adaptateur en service, ou est refusée.
+  - **0.0.112 (revue, #9) :** une commande reçue pendant un changement d’adaptateur s’applique à l’adaptateur en service, ou est refusée. **0.0.113 (#10)** : idem pour l’installation, la restauration et le retrait de paquet.
   - **À faire :**
     - signer le paquet officiel (propriétaire) ;
     - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.

@@ -39,6 +39,14 @@ func migrateProviderPackages(db *sql.DB) error {
 	return err
 }
 
+// replaced reports a stopped adapter (replaced by a recomposition, or shut
+// down): it accepts no mutation any more.
+func (p *tmdbProvider) replaced() bool {
+	p.state.mu.Lock()
+	defer p.state.mu.Unlock()
+	return p.state.closed
+}
+
 func (p *tmdbProvider) packageKey() ed25519.PublicKey {
 	if p.extension.key != nil {
 		return p.extension.key
@@ -139,6 +147,11 @@ func (p *tmdbProvider) installPackage(ctx context.Context, pack packageformat.Pa
 	defer func() { <-p.extension.gate }()
 	p.extension.mu.Lock()
 	defer p.extension.mu.Unlock()
+	// Close stops the lifecycle, then waits for extension.mu: a package change
+	// is refused here, or committed before a replacing adapter loads it (#10).
+	if p.replaced() {
+		return errProviderReplaced
+	}
 	if p.extension.blocked != nil && p.extension.blocked() {
 		return errors.New("Quittez le mode de secours pour installer ou restaurer un module.")
 	}
@@ -179,6 +192,9 @@ func (p *tmdbProvider) removePackage(ctx context.Context, checksum string) error
 	// to the shared host settings/catalogue and must not be deleted.
 	p.extension.mu.Lock()
 	defer p.extension.mu.Unlock()
+	if p.replaced() {
+		return errProviderReplaced
+	}
 	err := p.packageHost().uninstall(ctx, checksum, func(tx *sql.Tx) error {
 		// Also when the stored archive could not be read any more.
 		if err := removeRegisteredProvider(ctx, tx); err != nil {

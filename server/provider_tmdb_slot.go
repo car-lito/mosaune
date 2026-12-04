@@ -28,9 +28,19 @@ import (
 // generic adapter. An absent or unreadable package keeps the TMDB adapter,
 // which reports it; no package is ever run by the other adapter.
 func tmdbSlotGeneric(c *catalog) bool {
+	_, generic := tmdbSlotPackage(c)
+	return generic
+}
+
+// tmdbSlotPackage returns the stored package's checksum and whether it runs
+// on the generic adapter.
+func tmdbSlotPackage(c *catalog) (string, bool) {
 	h := providerPackageHost{db: c.db, provider: bundled.ProviderID, validate: bundled.PackageProfile, keys: c.officialKeys}
 	pack, err := h.installed(context.Background())
-	return err == nil && servedByGeneric(pack.Manifest)
+	if err != nil {
+		return "", false
+	}
+	return pack.Checksum, servedByGeneric(pack.Manifest)
 }
 
 func newTMDBGeneric(c *catalog) *genericProvider {

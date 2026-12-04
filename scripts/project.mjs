@@ -57,8 +57,8 @@ try {
     // module-autre announces another provider identity (module collision tests).
     for (const [name, flags] of [['1.0.0', '-X main.buildVersion=1.0.0'], ['1.1.0', '-X main.buildVersion=1.1.0'], ['autre', '-X main.providerID=autre']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `examples/provider/module-${name}.wasm`, './examples/provider/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
     // TMDB module ported to the generic adapter: under an isolated test identity,
-    // and as releases 0.9.0 / 0.9.1 for the packaging and migration tests.
-    for (const [name, flags] of [['essai', '-X main.providerID=tmdb-essai'], ['0.9.0', '-X main.buildVersion=0.9.0'], ['0.9.1', '-X main.buildVersion=0.9.1']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `providers/tmdb/module-${name}.wasm`, './providers/tmdb/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
+    // and as releases 0.9.0–0.9.2 for the packaging and migration tests.
+    for (const [name, flags] of [['essai', '-X main.providerID=tmdb-essai'], ['0.9.0', '-X main.buildVersion=0.9.0'], ['0.9.1', '-X main.buildVersion=0.9.1'], ['0.9.2', '-X main.buildVersion=0.9.2']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `providers/tmdb/module-${name}.wasm`, './providers/tmdb/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
     run(process.execPath, ['node_modules/svelte-check/bin/svelte-check', '--tsconfig', './tsconfig.json']);
     const tests = readdirSync(join(root, 'web/src')).filter(name => name.endsWith('.test.mjs')).sort().map(name => `web/src/${name}`);
     run(process.execPath, ['--test', ...tests]);

@@ -55,10 +55,7 @@ func (p *tmdbProvider) setExtension(ctx context.Context, enabled bool) error {
 	defer p.extension.mu.Unlock()
 	// Close stops the lifecycle, then waits for extension.mu: a switch is
 	// either refused here or committed before a replacing adapter loads it.
-	p.state.mu.Lock()
-	closed := p.state.closed
-	p.state.mu.Unlock()
-	if closed {
+	if p.replaced() {
 		return errProviderReplaced
 	}
 	if enabled && !p.extension.installed {

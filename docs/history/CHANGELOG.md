@@ -1,3 +1,16 @@
+## 0.0.113 — commandes de paquet concurrentes à un changement d’adaptateur (E3, lot 2b)
+
+Correction de la 0.0.112 demandée par la revue (Refs #10, Refs #3).
+- **Problème.** Une installation de TMDB 0.9.1 commencée avant la migration vers 0.9.0 se terminait sur l’ancien adaptateur. Elle répondait 201 avec 0.9.1 enregistrée, alors que l’adaptateur en service gardait 0.9.0 en mémoire.
+- **Routes.** L’installation, la restauration et le retrait d’un paquet lisent d’abord la demande, puis désignent le fournisseur sous le verrou des extensions. Ce verrou est gardé jusqu’à l’écriture et la recomposition. L’installation depuis un dépôt passe par la même route d’installation ; la route d’un nouveau fournisseur faisait déjà ainsi.
+- **Adaptateurs remplacés.** Un adaptateur remplacé refuse installation, restauration et retrait (409). Le refus est synchronisé avec la fermeture : celle-ci attend la fin d’une commande en cours, qui est alors enregistrée avant que l’adaptateur suivant ne lise l’état.
+- **Recomposition.** Elle vérifie aussi que l’adaptateur générique exécute exactement le paquet enregistré (empreinte), pas seulement le bon type d’adaptateur. Un emplacement vidé par un retrait revient à l’adaptateur TMDB, comme après un redémarrage.
+- **Tests.**
+  - La reproduction de la revue passe ; elle a été exécutée depuis un fichier temporaire.
+  - Un nouveau test couvre l’installation pendant une migration (appliquée à l’adaptateur en service) et la restauration pendant une mise à jour (refusée, périmée).
+  - Il couvre aussi le retrait, le redémarrage et la réinstallation de 0.8.0, puis un retrait pendant une migration (refusé, périmé).
+  - Il vérifie enfin le refus par les adaptateurs remplacés et la concordance entre paquet enregistré et paquet chargé.
+
 ## 0.0.112 — commandes concurrentes à un changement d’adaptateur (E3, lot 2b)
 
 Correction de la 0.0.111 demandée par la revue (Refs #9, Refs #3).

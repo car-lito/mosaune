@@ -54,11 +54,9 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 			c.newProviderPackageUpload(w, r, action == "install")
 		})
 	}
+	// Package mutations read the request first, then resolve the adapter under
+	// extensionMu, held until the write and the recomposition are done (#10).
 	mux.HandleFunc("POST /api/v1/provider-packages/{provider}/rollback", func(w http.ResponseWriter, r *http.Request) {
-		p := c.packageProvider(w, r)
-		if p == nil {
-			return
-		}
 		var input struct {
 			Checksum         string `json:"checksum"`
 			PreviousChecksum string `json:"previousChecksum"`
@@ -68,6 +66,10 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 		}
 		c.extensionMu.Lock()
 		defer c.extensionMu.Unlock()
+		p := c.packageProvider(w, r)
+		if p == nil {
+			return
+		}
 		if err := p.rollbackPackage(r.Context(), input.Checksum, input.PreviousChecksum); err != nil {
 			status := 409
 			if errors.Is(err, errProviderRollbackCorrupt) {
@@ -83,10 +85,6 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("DELETE /api/v1/provider-packages/{provider}", func(w http.ResponseWriter, r *http.Request) {
-		p := c.packageProvider(w, r)
-		if p == nil {
-			return
-		}
 		var input struct {
 			Checksum string `json:"checksum"`
 		}
@@ -95,6 +93,10 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 		}
 		c.extensionMu.Lock()
 		defer c.extensionMu.Unlock()
+		p := c.packageProvider(w, r)
+		if p == nil {
+			return
+		}
 		if err := p.removePackage(r.Context(), input.Checksum); err != nil {
 			problem(w, 409, err.Error())
 			return
@@ -117,10 +119,6 @@ func readProviderArchive(w http.ResponseWriter, r *http.Request) ([]byte, bool) 
 }
 
 func (c *catalog) providerPackageUpload(w http.ResponseWriter, r *http.Request, install bool) {
-	p := c.packageProvider(w, r)
-	if p == nil {
-		return
-	}
 	raw, ok := readProviderArchive(w, r)
 	if !ok {
 		return
@@ -128,6 +126,10 @@ func (c *catalog) providerPackageUpload(w http.ResponseWriter, r *http.Request, 
 	if install {
 		c.extensionMu.Lock()
 		defer c.extensionMu.Unlock()
+	}
+	p := c.packageProvider(w, r)
+	if p == nil {
+		return
 	}
 	c.packageUpload(w, r, p, raw, install, nil)
 }

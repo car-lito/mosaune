@@ -26,7 +26,7 @@ Le préfixe `mosaune.*` reste refusé par le profil communautaire et par la rout
 - **Après une restauration de 0.8.0 :** l’ancien service attend lui aussi un nouvel accord.
 - **Refus et retrait :** un refus reste un refus. Retirer l’accord pendant un appel l’arrête, sans enregistrer son résultat.
 
-**Commandes concurrentes (0.0.112, #9).** L’état du fournisseur, l’interrupteur du module et les accords sont appliqués à l’adaptateur en service : la route désigne le fournisseur après avoir lu la demande, sous le verrou des changements de paquet et des recompositions. Un adaptateur remplacé refuse toute commande (409). La recomposition arrête l’ancien adaptateur avant que le nouveau ne lise l’état enregistré.
+**Commandes concurrentes (0.0.112, #9).** L’état du fournisseur, l’interrupteur du module et les accords sont appliqués à l’adaptateur en service : la route désigne le fournisseur après avoir lu la demande, sous le verrou des changements de paquet et des recompositions. Un adaptateur remplacé refuse toute commande (409). La recomposition arrête l’ancien adaptateur avant que le nouveau ne lise l’état enregistré. Depuis 0.0.113 (#10), il en va de même pour l’installation, la restauration et le retrait de paquet. La recomposition vérifie aussi que l’adaptateur générique exécute exactement le paquet enregistré.
 
 **Fabrication.** `cmd/package-provider` passe par `tmdb.Release`, qui construit le manifeste générique puis vérifie l’archive produite avant de l’écrire (voir `extension-kit/PAQUETS-FOURNISSEURS.md`).
 

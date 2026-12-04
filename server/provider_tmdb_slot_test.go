@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -432,9 +433,17 @@ func (b *heldBody) Close() error { return nil }
 // the slot's adapter, then lets it finish.
 func duringChange(t *testing.T, h http.Handler, token, method, path, body string, change func()) *httptest.ResponseRecorder {
 	t.Helper()
-	b := &heldBody{Reader: strings.NewReader(body), entered: make(chan struct{}), release: make(chan struct{})}
+	return duringChangeWith(t, h, token, method, path, []byte(body), nil, change)
+}
+
+func duringChangeWith(t *testing.T, h http.Handler, token, method, path string, body []byte, headers map[string]string, change func()) *httptest.ResponseRecorder {
+	t.Helper()
+	b := &heldBody{Reader: bytes.NewReader(body), entered: make(chan struct{}), release: make(chan struct{})}
 	req := httptest.NewRequest(method, "http://127.0.0.1"+path, b)
 	req.Header.Set("X-Mosaune-Token", token)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	w := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() { h.ServeHTTP(w, req); close(done) }()
@@ -555,6 +564,114 @@ func TestTMDBMutationsAcrossAdapterChange(t *testing.T) {
 	defer reopened.close()
 	if providerEnabled(tmdbSlot(t, reopened)) != want {
 		t.Fatal("state after restart differs from the acknowledged one")
+	}
+}
+
+// #10: an installation, a restoration or a removal that started before an
+// adapter change applies to the current adapter, or is refused as stale;
+// never a success with the stored package differing from the loaded one.
+func TestTMDBPackageCommandsAcrossAdapterChange(t *testing.T) {
+	key := officialTestKey(t)
+	first, second, third := tmdbRelease(t, key, "0.9.0"), tmdbRelease(t, key, "0.9.1"), tmdbRelease(t, key, "0.9.2")
+	c, dir := testCatalog(t)
+	h, token := handlerFor(t, c, "video")
+	base := installedTMDB(t, c)
+	install := func(pack f.Package, previous string) {
+		t.Helper()
+		if w := uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/install", pack.Archive, pack.Checksum, previous); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	headers := func(pack f.Package, previous string) map[string]string {
+		return map[string]string{"X-Mosaune-Package-Checksum": pack.Checksum, "X-Mosaune-Previous-Checksum": previous}
+	}
+	// The stored package is the one the current adapter runs.
+	coherent := func(name string, w *httptest.ResponseRecorder) {
+		t.Helper()
+		if w.Code >= 300 && w.Code != 409 {
+			t.Fatalf("%s: unexpected answer %d %s", name, w.Code, w.Body.String())
+		}
+		stored, err := tmdbSlot(t, c).(metadataPackageProvider).installedPackage(context.Background())
+		switch p := tmdbSlot(t, c).(type) {
+		case *genericProvider:
+			if err != nil || p.loadedChecksum() != stored.Checksum || !servedByGeneric(stored.Manifest) {
+				t.Fatalf("%s (%d): stored %s, generic adapter runs %q", name, w.Code, stored.Manifest.Descriptor.Version, p.loadedChecksum())
+			}
+		case *tmdbProvider:
+			if err == nil && servedByGeneric(stored.Manifest) {
+				t.Fatalf("%s (%d): generic package stored, TMDB adapter in service", name, w.Code)
+			}
+		}
+	}
+
+	// Review reproduction: 0.9.1 upload held while 0.9.0 migrates the slot.
+	w := duringChangeWith(t, h, token, "POST", "/api/v1/provider-packages/tmdb/install", second.Archive, headers(second, first.Checksum), func() { install(first, base.Checksum) })
+	coherent("upload across migration", w)
+	if w.Code != 201 || tmdbSlot(t, c).(*genericProvider).loadedChecksum() != second.Checksum {
+		t.Fatal("upload not applied to the current adapter", w.Code, w.Body.String())
+	}
+	// Restoration held while a newer release is installed: stale, refused.
+	body, _ := json.Marshal(map[string]string{"checksum": second.Checksum, "previousChecksum": first.Checksum})
+	w = duringChangeWith(t, h, token, "POST", "/api/v1/provider-packages/tmdb/rollback", body, nil, func() { install(third, second.Checksum) })
+	coherent("restoration across update", w)
+	if w.Code != 409 || installedTMDB(t, c).Checksum != third.Checksum {
+		t.Fatal("stale restoration applied", w.Code)
+	}
+	// Restart, removal (back to the TMDB adapter, without package), explicit
+	// reinstallation of 0.8.0, then a removal held across a migration: it
+	// reaches the generic adapter with a stale checksum.
+	c.close()
+	var err error
+	if c, err = openCatalog(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	h, token = handlerFor(t, c, "video")
+	coherent("restart", httptest.NewRecorder())
+	removeTMDBSlot := func(checksum string) int {
+		return call(t, h, "DELETE", "/api/v1/provider-packages/tmdb", token, map[string]string{"checksum": checksum}).Code
+	}
+	if code := removeTMDBSlot(third.Checksum); code != 204 {
+		t.Fatal("removal", code)
+	}
+	coherent("removal", httptest.NewRecorder())
+	install(base, "")
+	if _, ok := tmdbSlot(t, c).(*tmdbProvider); !ok {
+		t.Fatal("0.8.0 reinstallation not on the TMDB adapter")
+	}
+	body, _ = json.Marshal(map[string]string{"checksum": base.Checksum})
+	w = duringChangeWith(t, h, token, "DELETE", "/api/v1/provider-packages/tmdb", body, nil, func() { install(first, base.Checksum) })
+	coherent("removal across migration", w)
+	if w.Code != 409 || installedTMDB(t, c).Checksum != first.Checksum {
+		t.Fatal("stale removal applied", w.Code)
+	}
+
+	// Defence in depth: replaced adapters refuse package commands.
+	legacy := newTMDBProvider(c.db)
+	legacy.keys = c.officialKeys
+	_ = legacy.CloseMetadataProvider()
+	ctx := context.Background()
+	if err := legacy.installPackage(ctx, second, first.Checksum, false); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("install on a replaced TMDB adapter", err)
+	}
+	if err := legacy.removePackage(ctx, first.Checksum); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("removal on a replaced TMDB adapter", err)
+	}
+	current := tmdbSlot(t, c).(*genericProvider)
+	install(second, first.Checksum) // same adapter, newer package
+	stale := newTMDBGeneric(c)
+	_ = stale.CloseMetadataProvider()
+	if err := stale.installPackage(ctx, third, second.Checksum, false); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("install on a replaced generic adapter", err)
+	}
+	if err := stale.removePackage(ctx, second.Checksum); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("removal on a replaced generic adapter", err)
+	}
+	if err := stale.rollbackPackage(ctx, second.Checksum, first.Checksum); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("restoration on a replaced generic adapter", err)
+	}
+	if current.loadedChecksum() != second.Checksum || installedTMDB(t, c).Checksum != second.Checksum {
+		t.Fatal("current adapter out of date after an update")
 	}
 }
 
