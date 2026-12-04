@@ -138,7 +138,7 @@ func (m Manifest) Validate(core string) error {
 		origins := map[string]string{"api": "api.themoviedb.org", "images": "image.tmdb.org", "trailers": "i.ytimg.com"}
 		for _, s := range m.Transport.Sources {
 			u, _ := url.Parse(s.BaseURL)
-			if origins[s.ID] != u.Host || len(s.Redirects) != 0 {
+			if origins[s.ID] != u.Host || len(s.Redirects) != 0 || len(s.RedirectDomains) != 0 {
 				return invalid
 			}
 			if s.ID == "api" {

@@ -116,7 +116,9 @@ func musicPeople(in []music.Person) []Contributor {
 // addresses are the host's.
 func (p *genericProvider) musicMetadata(r music.Release, detailVersion int) Metadata {
 	m := Metadata{Title: r.Title, Album: r.Title, Artist: r.Artist, AlbumArtist: r.AlbumArtist, Edition: r.Edition, Year: r.Year, ReleaseDate: r.ReleaseDate, ArtworkRef: r.ArtworkRef,
-		Contributors: musicPeople(r.Contributors), Provider: p.id, ProviderID: r.ID, MatchState: "matched", DetailVersion: detailVersion}
+		Contributors: musicPeople(r.Contributors), Provider: p.id, ProviderID: r.ID, MatchState: "matched", DetailVersion: detailVersion,
+		// The module’s own label and preview format, already validated.
+		Presentation: r.Presentation}
 	for _, t := range r.Tracks {
 		m.Tracks = append(m.Tracks, CatalogTrack{ID: t.ID, Title: t.Title, Disc: t.Disc, Number: t.Number, Duration: t.Duration, Artists: musicPeople(t.Artists)})
 	}

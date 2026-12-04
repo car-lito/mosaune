@@ -38,6 +38,17 @@ type Schema struct {
 	Links        []Link   `json:"links,omitempty"`
 	Fields       []Field  `json:"fields"`
 }
+
+// MarshalJSON always writes "fields" as a list: a schema without settings
+// (version 1, a title, no fields) is shown as such, never as a missing form.
+func (s Schema) MarshalJSON() ([]byte, error) {
+	type plain Schema
+	if s.Fields == nil {
+		s.Fields = []Field{}
+	}
+	return json.Marshal(plain(s))
+}
+
 type Patch struct {
 	Revision     *int64                     `json:"revision,omitempty"`
 	Values       map[string]json.RawMessage `json:"values"`
@@ -60,7 +71,7 @@ func text(s string, max int) bool {
 }
 func (s Schema) Validate() error {
 	invalid := errors.New("invalid configuration schema")
-	if s.Version != 1 || s.Title == "" || !text(s.Title, 160) || !text(s.Description, 2000) || len(s.Fields) == 0 || len(s.Fields) > 32 || len(s.Instructions) > 12 || len(s.Links) > 8 {
+	if s.Version != 1 || s.Title == "" || !text(s.Title, 160) || !text(s.Description, 2000) || len(s.Fields) > 32 || len(s.Instructions) > 12 || len(s.Links) > 8 {
 		return invalid
 	}
 	for _, line := range s.Instructions {

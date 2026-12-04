@@ -24,7 +24,7 @@ func validateMusicTransport(profile transport.Profile) error {
 	for _, source := range profile.Sources {
 		u, err := url.Parse(source.BaseURL)
 		// Declared redirects would widen the host's fixed grant: refused here.
-		if err != nil || u.Host != hosts[source.ID] || source.Auth != "" || source.TimeoutMS > 12000 || len(source.Redirects) != 0 {
+		if err != nil || u.Host != hosts[source.ID] || source.Auth != "" || source.TimeoutMS > 12000 || len(source.Redirects) != 0 || len(source.RedirectDomains) != 0 {
 			return bad
 		}
 		switch source.ID {

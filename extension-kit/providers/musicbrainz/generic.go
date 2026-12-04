@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	music "mosaune/extensionkit/capabilities/musiccatalog/v1"
 	visual "mosaune/extensionkit/capabilities/visual/v1"
+	"mosaune/extensionkit/configuration"
 	discovery "mosaune/extensionkit/discovery/v1"
 	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
@@ -23,7 +24,8 @@ var genericTransportJSON []byte
 
 // GenericTransport declares the package's sources. Unlike Transport (the
 // frozen profile of the music-results component), the cover source declares
-// its redirect origin, covered by the network consent.
+// its redirect origin (archive.org) and the subdomains its storage hosts use
+// (*.archive.org), both covered by the network consent.
 func GenericTransport() transport.Profile {
 	var p transport.Profile
 	if err := json.Unmarshal(genericTransportJSON, &p); err != nil {
@@ -47,7 +49,7 @@ func GenericManifest(release string) packageformat.Manifest {
 	profile := GenericTransport()
 	surface := DiscoverySurface()
 	return packageformat.Manifest{
-		Schema: 1, Name: "MusicBrainz", Publisher: "Mosaune", MinCore: "0.0.118", Adapter: packageformat.GenericAdapter,
+		Schema: 1, Name: "MusicBrainz", Publisher: "Mosaune", MinCore: "0.0.120", Adapter: packageformat.GenericAdapter,
 		Description: "Albums, éditions avec pistes, artistes, pochettes Cover Art Archive et portraits Wikimedia Commons. Programme indépendant du serveur Mosaune.",
 		Provider: &packageformat.ProviderDeclaration{
 			ID: ProviderID, Kinds: []string{"music"}, Website: "https://musicbrainz.org",
@@ -57,6 +59,8 @@ func GenericManifest(release string) packageformat.Manifest {
 		Descriptor: protocol.Descriptor{ID: ModuleID, Version: release,
 			Capabilities: []string{packageformat.HealthCapability, music.Capability, visual.Capability},
 			Services:     []protocol.ServiceRequirement{{Name: packageformat.HTTPService, Operations: []string{"get"}}}},
+		// MusicBrainz needs no setting: an explicit empty form (#15).
+		Settings:  configuration.Schema{Version: 1, Title: "MusicBrainz", Description: "Aucun réglage : MusicBrainz, Cover Art Archive et Wikimedia sont consultés sans clé."},
 		Discovery: &surface, Transport: &profile,
 	}
 }

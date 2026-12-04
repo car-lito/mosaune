@@ -10,7 +10,6 @@ import (
 	"image/jpeg"
 	"io"
 	"mosaune/extensionkit/authorization"
-	"mosaune/extensionkit/configuration"
 	f "mosaune/extensionkit/packageformat"
 	bundled "mosaune/extensionkit/providers/musicbrainz"
 	"net/http"
@@ -118,9 +117,11 @@ func readyMusicBrainzPorted(t *testing.T, c *catalog) *genericProvider {
 	m := bundled.GenericManifest("0.1.0")
 	m.Name, m.Publisher = "MusicBrainz (essai)", "Essai"
 	m.Provider.ID, m.Descriptor.ID = "musicbrainz-essai", "org.essai.musicbrainz"
-	// Test only: the package format requires at least one setting, and
-	// MusicBrainz has none (open question of the port, see PROVIDERS.md).
-	m.Settings = configuration.Schema{Version: 1, Title: "Essai", Fields: []configuration.Field{{ID: "essai", Label: "Réglage d’essai", Type: "select", Options: []configuration.Option{{Value: "a", Label: "A"}}}}}
+	// Only the identity changes: settings (none), capabilities, sources and
+	// declarations are the real manifest's (#15).
+	if !reflect.DeepEqual(m.Settings, bundled.GenericManifest("0.1.0").Settings) || len(m.Settings.Fields) != 0 {
+		t.Fatal("manifest altered for the test")
+	}
 	code, err := os.ReadFile("../extension-kit/providers/musicbrainz/module-essai.wasm")
 	if err != nil {
 		t.Fatal("build the ported module first (node scripts/project.mjs check)", err)
@@ -152,10 +153,10 @@ func readyMusicBrainzPorted(t *testing.T, c *catalog) *genericProvider {
 	return p
 }
 
-// mbComparable removes what differs by design between the two adapters:
-// the provider identity, the image reference form (the package's images go
-// through the common workflow, "visual:release/…") and the result label,
-// which metadata.music-catalog.v1 does not carry.
+// mbComparable removes what differs by design between the two adapters: the
+// provider identity and the image reference form (the package's images go
+// through the common workflow, "visual:release/…"). Presentations (label,
+// keywords, preview) are compared as they are.
 func mbComparable(v any) string {
 	raw, _ := json.Marshal(v)
 	var data any
@@ -164,7 +165,6 @@ func mbComparable(v any) string {
 	walk = func(x any) any {
 		switch t := x.(type) {
 		case map[string]any:
-			delete(t, "presentation")
 			for k, v := range t {
 				t[k] = walk(v)
 			}
@@ -184,9 +184,9 @@ func mbComparable(v any) string {
 // E3 lot 2c, step 2 (#3): the MusicBrainz module built from the existing
 // music-results code, run by the generic adapter from its package only,
 // gives the same results and sends the same requests as the current
-// MusicBrainz adapter, on the same fictional source. Differences by design
-// are listed in mbComparable; the remaining gap (storage hosts of
-// archive.org) is checked explicitly below.
+// MusicBrainz adapter, on the same fictional source, including the edition
+// covers redirected to archive.org storage hosts. Differences by design are
+// listed in mbComparable; the package also shows its subdomain scope.
 func TestMusicBrainzPortMatchesHostAdapter(t *testing.T) {
 	c, _ := testCatalog(t)
 	ctx := context.Background()
@@ -196,6 +196,9 @@ func TestMusicBrainzPortMatchesHostAdapter(t *testing.T) {
 	legacy.client.Transport, ported.client.Transport = source, source
 
 	a, b := legacy.Info(), ported.Info()
+	// The current adapter accepts *.archive.org without showing it; the
+	// package declares that scope and the consent covers it.
+	a.NetworkHosts = append(a.NetworkHosts, "*.archive.org")
 	slices.Sort(a.NetworkHosts)
 	slices.Sort(b.NetworkHosts)
 	if a.DetailVersion != b.DetailVersion || a.Attribution != b.Attribution || a.Website != b.Website || !reflect.DeepEqual(a.Kinds, b.Kinds) || !reflect.DeepEqual(a.NetworkHosts, b.NetworkHosts) || a.RequiresCredential != b.RequiresCredential {
@@ -280,20 +283,32 @@ func TestMusicBrainzPortMatchesHostAdapter(t *testing.T) {
 	if err != nil || errB != nil || !bytes.Equal(want, got) || !reflect.DeepEqual(sentA, sentB) {
 		t.Fatalf("group cover: host=%v ported=%v\nhost    %q\nported  %q", err, errB, sentA, sentB)
 	}
-	// Remaining gap, kept visible: Cover Art Archive redirects to archive.org,
-	// then to a storage host (ia….us.archive.org). The current adapter accepts
-	// any *.archive.org host; a package may only declare exact origins, so the
-	// last hop is refused and nothing from it is fetched.
-	if data, err := legacy.Artwork(ctx, "", mbFixtureRelease+"/"+mbFixtureGroup); err != nil || len(data) == 0 {
-		t.Fatal("host adapter edition cover", err)
-	}
+	// Edition cover through Cover Art Archive → archive.org → storage host:
+	// same image, same requests, now declared by the package.
 	source.take()
-	if _, err := ported.Artwork(ctx, "", "visual:release/"+mbFixtureRelease+"/"+mbFixtureGroup); err == nil {
-		t.Fatal("storage host reached without declaration")
+	want, err = legacy.Artwork(ctx, "", mbFixtureRelease+"/"+mbFixtureGroup)
+	sentA = source.take()
+	got, errB = ported.Artwork(ctx, "", "visual:release/"+mbFixtureRelease+"/"+mbFixtureGroup)
+	sentB = source.take()
+	if err != nil || errB != nil || len(got) == 0 || !bytes.Equal(want, got) || !reflect.DeepEqual(sentA, sentB) || !slices.ContainsFunc(sentB, func(r string) bool { return strings.Contains(r, "ia800100.us.archive.org") }) {
+		t.Fatalf("edition cover: host=%v ported=%v\nhost    %q\nported  %q", err, errB, sentA, sentB)
 	}
-	for _, r := range source.take() {
-		if strings.Contains(r, ".us.archive.org") {
-			t.Fatal("undeclared storage host contacted", r)
+	// Labels decided by the module reach both lists and details.
+	for _, run := range []func() (Metadata, error){
+		func() (Metadata, error) {
+			return ported.Details(ctx, "", MetadataSelection{Kind: "music", ID: mbFixtureRelease2})
+		},
+		func() (Metadata, error) {
+			page, err := ported.Discover(ctx, "", DiscoveryQuery{Kind: "music", Query: "Essai", Page: 1})
+			if err != nil || len(page.Items) < 2 {
+				return Metadata{}, err
+			}
+			return page.Items[1], nil
+		},
+	} {
+		md, err := run()
+		if err != nil || md.Presentation == nil || md.Presentation.Label != "Single" || md.Presentation.Preview == nil || md.Presentation.Preview.AspectRatio != 1 {
+			t.Fatal("presentation", err, md.Presentation)
 		}
 	}
 }

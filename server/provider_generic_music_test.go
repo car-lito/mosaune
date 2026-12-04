@@ -79,8 +79,10 @@ func (s *musicSource) RoundTrip(r *http.Request) (*http.Response, error) {
 		_ = jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 5, 5)), nil)
 		return reply(200, b.String(), http.Header{"Content-Type": {"image/jpeg"}})
 	}
+	// A release type named by the module only, and one it cannot present.
+	kinds := map[string]string{"e-1": `,"type":"Pièce sonore","formes":["Enregistrement de terrain"]`, "e-9": `,"type":"` + strings.Repeat("x", 41) + `"`}
 	edition := func(ref, title string, cover bool) string {
-		return `{"ref":"` + ref + `","titre":"` + title + `","artiste":"Camille Exemple","annee":2020,"date":"2020-05-01","edition":"CD, 2020","pochette":` + map[bool]string{true: "true", false: "false"}[cover] + `,"artistes":[{"ref":"a-1","nom":"Camille Exemple"}]}`
+		return `{"ref":"` + ref + `","titre":"` + title + `","artiste":"Camille Exemple","annee":2020,"date":"2020-05-01","edition":"CD, 2020","pochette":` + map[bool]string{true: "true", false: "false"}[cover] + kinds[ref] + `,"artistes":[{"ref":"a-1","nom":"Camille Exemple"}]}`
 	}
 	q := r.URL.Query()
 	switch r.URL.Host + r.URL.Path {
@@ -93,6 +95,9 @@ func (s *musicSource) RoundTrip(r *http.Request) (*http.Response, error) {
 		if q.Get("texte") == "" || q.Get("langue") == "" {
 			return reply(400, `{}`, nil)
 		}
+		if q.Get("texte") == "invalide" {
+			return reply(200, `{"pages":1,"editions":[`+edition("e-9", "Mal présentée", false)+`]}`, nil)
+		}
 		return reply(200, `{"pages":2,"editions":[`+edition("e-1", "Lumière fictive", true)+`,`+edition("../x", "Ignorée", false)+`]}`, nil)
 	case "musique.exemple.invalid/api/correspondance":
 		if q.Get("titre") != "Lumière fictive" || q.Get("artiste") != "Camille Exemple" {
@@ -100,7 +105,7 @@ func (s *musicSource) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return reply(200, `{"pages":1,"editions":[`+edition("e-1", "Lumière fictive", true)+`]}`, nil)
 	case "musique.exemple.invalid/api/editions/e-1":
-		return reply(200, `{"ref":"e-1","titre":"Lumière fictive","artiste":"Camille Exemple","annee":2020,"date":"2020-05-01","edition":"CD, 2020","pochette":true,"artistes":[{"ref":"a-1","nom":"Camille Exemple","role":"Interprète"}],"pistes":[{"ref":"p-1","titre":"Aube","disque":1,"numero":1,"duree":215,"artistes":[{"ref":"a-1","nom":"Camille Exemple"}]},{"ref":"p-2","titre":"Midi","disque":1,"numero":2,"duree":198}]}`, nil)
+		return reply(200, `{"ref":"e-1","titre":"Lumière fictive","artiste":"Camille Exemple","annee":2020,"date":"2020-05-01","edition":"CD, 2020","pochette":true,"type":"Pièce sonore","formes":["Enregistrement de terrain"],"artistes":[{"ref":"a-1","nom":"Camille Exemple","role":"Interprète"}],"pistes":[{"ref":"p-1","titre":"Aube","disque":1,"numero":1,"duree":215,"artistes":[{"ref":"a-1","nom":"Camille Exemple"}]},{"ref":"p-2","titre":"Midi","disque":1,"numero":2,"duree":198}]}`, nil)
 	case "musique.exemple.invalid/api/editions/e-1/similaires":
 		return reply(200, `{"pages":1,"editions":[`+edition("e-2", "Ombre fictive", false)+`]}`, nil)
 	case "musique.exemple.invalid/api/artistes/a-1/sorties":
@@ -193,7 +198,21 @@ func TestGenericMusicProvider(t *testing.T) {
 	if w = browse(search); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 1 || page.Items[0].Metadata.ProviderID != "e-1" || page.Items[0].Metadata.Provider != "musique-exemple" || page.Pages != 2 || !source.seen("langue=fr-FR") {
 		t.Fatal("search", w.Code, w.Body.String())
 	}
+	// The module's own release type reaches the list; a list item is not a
+	// full edition: no tracks, no detail version (#15).
+	listed := page.Items[0].Metadata
+	if pr := listed.Presentation; pr == nil || pr.Label != "Pièce sonore" || len(pr.Keywords) != 1 || pr.Preview == nil || pr.Preview.AspectRatio != 1 || listed.DetailVersion != 0 || len(listed.Tracks) != 0 {
+		t.Fatal("listed edition", listed)
+	}
 	seed := page.Items[0].ID
+	// Opening it loads the edition with its tracks and keeps its presentation.
+	if w = call(t, h, "GET", "/api/v1/discovery/works/"+seed, token, nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"title":"Aube"`) || !strings.Contains(w.Body.String(), `"detailVersion":1`) || !strings.Contains(w.Body.String(), `"label":"Pièce sonore"`) {
+		t.Fatal("opened edition", w.Code, w.Body.String())
+	}
+	// A presentation outside the contract is refused with the whole result.
+	if w = browse(map[string]any{"provider": "musique-exemple", "kind": "music", "query": "invalide", "page": 1}); w.Code == 200 {
+		t.Fatal("invalid presentation accepted", w.Body.String())
+	}
 	// Similar editions from a remembered edition.
 	if w = browse(map[string]any{"provider": "musique-exemple", "kind": "music", "seed": seed, "page": 1}); w.Code != 200 || !strings.Contains(w.Body.String(), "Ombre fictive") {
 		t.Fatal("similar", w.Code, w.Body.String())

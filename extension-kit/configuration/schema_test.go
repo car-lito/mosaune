@@ -41,3 +41,35 @@ func TestSchemaRejectsUnsupportedDefinitions(t *testing.T) {
 		}
 	}
 }
+
+// E3 lot 2c (#15): a schema may explicitly declare no settings. It stays
+// versioned and titled, refuses every value, and is written with an empty list.
+func TestSchemaWithoutFields(t *testing.T) {
+	none := Schema{Version: 1, Title: "MusicBrainz"}
+	if err := none.Validate(); err != nil {
+		t.Fatal("schema without fields refused", err)
+	}
+	for _, bad := range []Schema{{}, {Version: 1}, {Version: 2, Title: "x"}} {
+		if bad.Validate() == nil {
+			t.Fatal("incomplete schema accepted", bad)
+		}
+	}
+	if _, err := none.NormalizePatch(Patch{Values: map[string]json.RawMessage{}}); err != nil {
+		t.Fatal("empty patch refused", err)
+	}
+	for _, raw := range []string{`{"values":{"langue":"fr-FR"}}`, `{"clearSecrets":["token"]}`} {
+		var p Patch
+		_ = json.Unmarshal([]byte(raw), &p)
+		if _, err := none.NormalizePatch(p); err == nil {
+			t.Fatal("undeclared value accepted", raw)
+		}
+	}
+	out, _ := json.Marshal(none)
+	if !strings.Contains(string(out), `"fields":[]`) {
+		t.Fatal(string(out))
+	}
+	var back Schema
+	if json.Unmarshal(out, &back) != nil || back.Validate() != nil {
+		t.Fatal("round trip", string(out))
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	music "mosaune/extensionkit/capabilities/musiccatalog/v1"
 	visual "mosaune/extensionkit/capabilities/visual/v1"
+	presentation "mosaune/extensionkit/presentation/v1"
 	"mosaune/extensionkit/protocol"
 	"mosaune/extensionkit/sdk"
 	"net/url"
@@ -53,6 +54,8 @@ type edition struct {
 	Date     string   `json:"date"`
 	Edition  string   `json:"edition"`
 	Pochette bool     `json:"pochette"`
+	Type     string   `json:"type"`
+	Formes   []string `json:"formes"`
 	Artistes []person `json:"artistes"`
 	Pistes   []struct {
 		Ref      string   `json:"ref"`
@@ -78,6 +81,10 @@ func (e edition) release(tracks bool) music.Release {
 	r := music.Release{ID: e.Ref, Title: e.Titre, Artist: e.Artiste, AlbumArtist: e.Artiste, Edition: e.Edition, Year: e.Annee, ReleaseDate: e.Date, Contributors: people(e.Artistes)}
 	if e.Pochette {
 		r.ArtworkRef = visual.Prefix + "pochette/" + e.Ref
+	}
+	// The module names its own release types; the host keeps no list of them.
+	if e.Type != "" {
+		r.Presentation = &presentation.Result{Version: 1, Label: e.Type, Keywords: e.Formes, Preview: &presentation.Preview{AspectRatio: 1, Shape: "rectangle", Fit: "cover"}}
 	}
 	if tracks {
 		for _, t := range e.Pistes {

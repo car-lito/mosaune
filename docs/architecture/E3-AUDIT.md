@@ -137,7 +137,8 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.117 :** contrat `metadata.music-catalog.v1` servi par l’adaptateur générique ; fournisseur musical fictif installé par le parcours normal (édition avec pistes, correspondance, liens, similaires, prochaines sorties, profil avec portrait crédité, identification d’artistes).
   - **0.0.118 (revue, #11–#13) :** capacités annoncées d’après le paquet installé, portrait crédité lié à l’image servie, rangées interprétées d’après leur déclaration ; cause d’expiration du parcours d’images conservée (#14).
   - **0.0.119 (préparation) :** module MusicBrainz bâti sur le code de `music-results`, comparé à l’adaptateur actuel sur une source fictive. Trois questions restent ouvertes : hôtes de stockage d’archive.org, paquet sans réglage, type de sortie.
-  - **À faire :** répondre à ces questions, puis migration contrôlée et retrait. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
+  - **0.0.120 (#15) :** questions tranchées et contrats complétés (sous-domaines de redirection, configuration sans champ, présentation des éditions). Le vrai manifeste s’installe ; la comparaison couvre les pochettes redirigées et la présentation.
+  - **À faire :** revue, puis migration contrôlée (sans écraser un composant de remplacement choisi) et retrait. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
 ## Décisions du propriétaire (30 novembre 2026)
 

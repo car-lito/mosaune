@@ -239,7 +239,8 @@ func (h providerPackageHost) claimModule(ctx context.Context, tx *sql.Tx, module
 
 // networkWidened reports a destination the previous package did not declare:
 // a new base address, or a redirect origin not declared before for that same
-// source (a destination moved to another source is a change too).
+// source, or a redirect domain not declared before for that source (a
+// destination moved to another source is a change too).
 func networkWidened(old, next packageformat.Manifest) bool {
 	if next.Transport == nil {
 		return false
@@ -251,6 +252,9 @@ func networkWidened(old, next packageformat.Manifest) bool {
 			for _, r := range s.Redirects {
 				known[s.ID+"\x00"+r] = true
 			}
+			for _, d := range s.RedirectDomains {
+				known[s.ID+"\x00*."+d] = true
+			}
 		}
 	}
 	for _, s := range next.Transport.Sources {
@@ -259,6 +263,12 @@ func networkWidened(old, next packageformat.Manifest) bool {
 		}
 		for _, r := range s.Redirects {
 			if !known[s.ID+"\x00"+r] {
+				return true
+			}
+		}
+		// Subdomains of a name are a wider scope than its exact origin.
+		for _, d := range s.RedirectDomains {
+			if !known[s.ID+"\x00*."+d] {
 				return true
 			}
 		}

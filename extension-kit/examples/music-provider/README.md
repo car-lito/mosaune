@@ -2,7 +2,7 @@
 
 Source **fictive**, sans service réel. Elle prouve qu’un fournisseur musical inconnu du serveur s’installe et fonctionne depuis son seul paquet signé, par l’adaptateur générique, sans code propre à lui dans le serveur.
 
-- `manifest.json` : fournisseur `musique-exemple` (type `music`), profil `metadata.v1`, `minCore` 0.0.117 ([PROVIDERS](../../../docs/extensions/PROVIDERS.md)). Il déclare :
+- `manifest.json` : fournisseur `musique-exemple` (type `music`), profil `metadata.v1`, `minCore` 0.0.120 (présentation des éditions) ([PROVIDERS](../../../docs/extensions/PROVIDERS.md)). Il déclare :
   - les opérations `match`, `link`, `profile` et `artists` ; `search` et `release` sont toujours servies ;
   - une recherche avec éditions similaires, la rangée `a-venir` choisie par artiste (`contributors`) et la rangée `nouveautes` choisie par type (depuis 0.0.118) ;
   - le parcours d’images (`visuals`) ;

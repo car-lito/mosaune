@@ -50,6 +50,7 @@
   {#if config.schema.instructions?.length}<ol>{#each config.schema.instructions as line}<li>{line}</li>{/each}</ol>{/if}
   {#if config.schema.links?.length}<div class="extension-actions">{#each config.schema.links as link}<a class="text-action" href={link.url} target="_blank" rel="noreferrer">{link.label} ↗</a>{/each}</div>{/if}
   {#if stale}<div class="extension-warning" role="status"><p>Ces réglages ont changé ailleurs depuis l’ouverture du formulaire. Rechargez-les avant d’enregistrer : vos modifications non enregistrées seront perdues.</p><div class="extension-actions"><button type="button" class="secondary" disabled={busy} onclick={reload}>Recharger les réglages</button></div></div>{/if}
+  {#if !config.schema.fields.length}<p role="status">Aucun réglage à renseigner pour ce module.</p>{:else}
   <form onsubmit={e=>{e.preventDefault();void save();}}>
    {#each config.schema.fields as field (field.id)}
     <div class="extension-config-field">
@@ -66,7 +67,7 @@
     </div>
    {/each}
    <button class="secondary" disabled={busy}>{busy?'Enregistrement…':'Enregistrer les réglages'}</button>
-  </form>
+  </form>{/if}
   {#if config.services.length}<div class="extension-access"><h3>Accès du module</h3>{#each config.services as service}<strong>{service.label}</strong><p>{service.description}</p>{/each}
    {#if config.authorizationsManaged}
     {#if access}<form onsubmit={e=>{e.preventDefault();void saveAccess();}}>

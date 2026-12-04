@@ -30,6 +30,10 @@ const (
 	genericPresentationMinCore = "0.0.110"
 	// Redirect origins declared per transport source (E3 lot 2c).
 	genericRedirectsMinCore = "0.0.115"
+	// Redirect domains (subdomains reached by redirect), E3 lot 2c.
+	genericRedirectDomainsMinCore = "0.0.120"
+	// Settings declared explicitly without fields, E3 lot 2c.
+	genericNoSettingsMinCore = "0.0.120"
 	// Multi-step image workflow (E3 lot 2c).
 	genericVisualsMinCore = "0.0.116"
 	visualCapability      = "metadata.visual.v1"
@@ -169,7 +173,14 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 			if len(s.Redirects) != 0 && Compare(m.MinCore, genericRedirectsMinCore) < 0 {
 				return errors.New("Ce paquet déclare des redirections qui demandent Mosaune 0.0.115 ou plus récent.")
 			}
+			if len(s.RedirectDomains) != 0 && Compare(m.MinCore, genericRedirectDomainsMinCore) < 0 {
+				return errors.New("Ce paquet déclare des sous-domaines de redirection qui demandent Mosaune 0.0.120 ou plus récent.")
+			}
 		}
+	}
+	// Older cores refuse a schema without fields: the package says so itself.
+	if len(m.Settings.Fields) == 0 && Compare(m.MinCore, genericNoSettingsMinCore) < 0 {
+		return errors.New("Ce paquet sans réglage demande Mosaune 0.0.120 ou plus récent.")
 	}
 	if p.Visuals && (Compare(m.MinCore, genericVisualsMinCore) < 0 || m.Transport == nil) {
 		return errors.New("Ce paquet déclare des images en plusieurs étapes qui demandent Mosaune 0.0.116 ou plus récent.")

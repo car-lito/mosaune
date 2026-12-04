@@ -9,6 +9,7 @@ package musiccatalog
 
 import (
 	"errors"
+	presentation "mosaune/extensionkit/presentation/v1"
 	"regexp"
 	"strings"
 	"time"
@@ -131,6 +132,10 @@ type Release struct {
 	ArtworkRef   string   `json:"artworkRef,omitempty"`
 	Contributors []Person `json:"contributors,omitempty"`
 	Tracks       []Track  `json:"tracks,omitempty"`
+	// Presentation is the module's own label, keywords and preview format
+	// (Album, Single, EP…): the core holds no list of release types. Cores
+	// before 0.0.120 refuse a result carrying it.
+	Presentation *presentation.Result `json:"presentation,omitempty"`
 }
 
 // Artist is the subject of a profile.
@@ -189,7 +194,7 @@ func (r Result) Validate(op string, q Query) error {
 	}
 	seen := map[string]bool{}
 	for _, m := range r.Releases {
-		if !ID.MatchString(m.ID) || seen[m.ID] || strings.TrimSpace(m.Title) == "" || !text(m.Title, 500) || !text(m.Artist, 500) || !text(m.AlbumArtist, 500) || !text(m.Edition, 500) || !text(m.ReleaseDate, 40) || !text(m.ArtworkRef, 300) || m.Year < 0 || m.Year > 9999 || !people(m.Contributors, 30) || len(m.Tracks) > 200 || op != OpRelease && len(m.Tracks) != 0 {
+		if !ID.MatchString(m.ID) || seen[m.ID] || strings.TrimSpace(m.Title) == "" || !text(m.Title, 500) || !text(m.Artist, 500) || !text(m.AlbumArtist, 500) || !text(m.Edition, 500) || !text(m.ReleaseDate, 40) || !text(m.ArtworkRef, 300) || m.Year < 0 || m.Year > 9999 || !people(m.Contributors, 30) || len(m.Tracks) > 200 || op != OpRelease && len(m.Tracks) != 0 || m.Presentation.Validate() != nil {
 			return bad
 		}
 		seen[m.ID] = true

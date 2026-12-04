@@ -97,7 +97,12 @@ func TestGenericProviderProfile(t *testing.T) {
 	local.Descriptor.Services, local.Transport, local.Provider.Images = nil, nil, ""
 	local.Settings.Fields, local.Identifiers = nil, nil
 	local.Provider.Videos.Thumbnails, local.Provider.Videos.ThumbnailPath = "", ""
-	if err := f.ValidateGeneric(local, "0.0.108"); err != nil {
+	// Without settings either: an explicit empty schema needs 0.0.120 (#15).
+	if f.ValidateGeneric(local, "0.0.120") == nil {
+		t.Fatal("package without settings accepted below its minimum core")
+	}
+	local.MinCore = "0.0.120"
+	if err := f.ValidateGeneric(local, "0.0.120"); err != nil {
 		t.Fatal("local module", err)
 	}
 	// The 0.0.105 form (no declaration beyond search and details) stays valid.

@@ -3,7 +3,7 @@
   "name": "Musique d’exemple",
   "publisher": "Exemple contributeur",
   "description": "Source musicale fictive locale de démonstration : aucun service réel.",
-  "minCore": "0.0.117",
+  "minCore": "0.0.120",
   "adapter": "metadata.v1",
   "provider": {
     "id": "musique-exemple",

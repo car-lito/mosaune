@@ -1,6 +1,7 @@
 package musiccatalog
 
 import (
+	presentation "mosaune/extensionkit/presentation/v1"
 	"strings"
 	"testing"
 )
@@ -66,6 +67,26 @@ func TestResults(t *testing.T) {
 	} {
 		if c.r.Validate(c.op, c.q) == nil {
 			t.Fatal("accepted:", name)
+		}
+	}
+}
+
+// E3 lot 2c (#15): a release may carry the module's own presentation (any
+// label, keywords, preview format), validated by presentation/v1.
+func TestReleasePresentation(t *testing.T) {
+	search := Query{Text: "Lumière", Language: "fr", Page: 1}
+	with := func(p *presentation.Result) Result {
+		return Result{Page: 1, Pages: 1, Releases: []Release{{ID: "e-1", Title: "Lumière", Presentation: p}}}
+	}
+	square := &presentation.Preview{AspectRatio: 1, Shape: "rectangle", Fit: "cover"}
+	for _, p := range []*presentation.Result{nil, {Version: 1, Label: "Single"}, {Version: 1, Label: "Pièce sonore", Keywords: []string{"Field recording"}, Preview: square}} {
+		if err := with(p).Validate(OpSearch, search); err != nil {
+			t.Fatal("presentation refused", p, err)
+		}
+	}
+	for _, p := range []*presentation.Result{{Version: 2, Label: "Album"}, {Version: 1, Label: " "}, {Version: 1, Label: strings.Repeat("x", 41)}, {Version: 1, Label: "A", Keywords: []string{"a", "b", "c", "d"}}, {Version: 1, Label: "A", Preview: &presentation.Preview{AspectRatio: 9, Shape: "rectangle", Fit: "cover"}}} {
+		if with(p).Validate(OpSearch, search) == nil {
+			t.Fatal("invalid presentation accepted", p)
 		}
 	}
 }

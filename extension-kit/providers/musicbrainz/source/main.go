@@ -75,7 +75,7 @@ func people(in []d.Contributor) []music.Person {
 // release converts an edition of the reused code; its image reference goes
 // through the common image workflow.
 func release(m d.Item) music.Release {
-	r := music.Release{ID: m.ProviderID, Title: clip(m.Title, 500), Artist: clip(m.Artist, 500), AlbumArtist: clip(m.AlbumArtist, 500), Edition: clip(m.Edition, 500), Year: m.Year, ReleaseDate: clip(m.ReleaseDate, 40), Contributors: people(m.Contributors)}
+	r := music.Release{ID: m.ProviderID, Title: clip(m.Title, 500), Artist: clip(m.Artist, 500), AlbumArtist: clip(m.AlbumArtist, 500), Edition: clip(m.Edition, 500), Year: m.Year, ReleaseDate: clip(m.ReleaseDate, 40), Contributors: people(m.Contributors), Presentation: m.Presentation}
 	if m.ArtworkRef != "" {
 		r.ArtworkRef = visual.Prefix + "release/" + m.ArtworkRef
 	}

@@ -7,6 +7,7 @@ import (
 	"mosaune/extensionkit/configuration"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -28,10 +29,55 @@ type Source struct {
 	// declares none: a secret is never sent towards another origin. Like
 	// BaseURL, these origins are destinations the network consent must cover.
 	Redirects []string `json:"redirects,omitempty"`
+	// RedirectDomains lists DNS names ("archive.org") whose subdomains
+	// ("ia800100.us.archive.org"), and never the name itself, a redirect of
+	// this source may reach, over https on the default port. Each name must be
+	// an origin this source already declares exactly (BaseURL or Redirects):
+	// the scope widens a named destination, never introduces one. Matching is
+	// on label boundaries; consent shows the scope as "*.name".
+	RedirectDomains []string `json:"redirectDomains,omitempty"`
 }
 
-// MaxRedirects bounds the declared redirect origins of one source.
+// MaxRedirects bounds the declared redirect origins, and separately the
+// redirect domains, of one source.
 const MaxRedirects = 4
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// validRedirectDomain accepts a normalized DNS name of at least two labels
+// whose last label is not numeric (no IP address), declared exactly as an
+// origin of the same source.
+func validRedirectDomain(domain string, origins map[string]bool) bool {
+	labels := strings.Split(domain, ".")
+	if len(domain) > 253 || len(labels) < 2 || !origins["https://"+domain] {
+		return false
+	}
+	for _, l := range labels {
+		if !dnsLabel.MatchString(l) {
+			return false
+		}
+	}
+	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
+}
+
+// RedirectAllowed reports whether a redirect hop may reach u: the source's
+// own origin, a declared origin, or a strict subdomain of a declared domain.
+func (s Source) RedirectAllowed(u *url.URL) bool {
+	if u == nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Fragment != "" {
+		return false
+	}
+	origin := u.Scheme + "://" + u.Host
+	if origin == s.Origin() || slices.Contains(s.Redirects, origin) {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, d := range s.RedirectDomains {
+		if strings.HasSuffix(host, "."+d) && len(host) > len(d)+1 {
+			return true
+		}
+	}
+	return false
+}
 
 // Origin returns "scheme://host" of the source's BaseURL.
 func (s Source) Origin() string {
@@ -43,7 +89,7 @@ func (s Source) Origin() string {
 }
 
 // Hosts lists every network destination the profile declares: base hosts,
-// then redirect hosts, without duplicates.
+// then redirect hosts, then redirect domains as "*.name", without duplicates.
 func (p Profile) Hosts() []string {
 	hosts, seen := []string{}, map[string]bool{}
 	add := func(raw string) {
@@ -58,6 +104,14 @@ func (p Profile) Hosts() []string {
 	for _, s := range p.Sources {
 		for _, r := range s.Redirects {
 			add(r)
+		}
+	}
+	for _, s := range p.Sources {
+		for _, d := range s.RedirectDomains {
+			if !seen["*."+d] {
+				seen["*."+d] = true
+				hosts = append(hosts, "*."+d)
+			}
 		}
 	}
 	return hosts
@@ -125,6 +179,20 @@ func (p Profile) Validate(settings configuration.Schema) error {
 				return bad
 			}
 			redirects[r] = true
+		}
+		if len(s.RedirectDomains) > MaxRedirects || len(s.RedirectDomains) > 0 && s.Auth != "" {
+			return bad
+		}
+		origins := map[string]bool{s.Origin(): true}
+		for r := range redirects {
+			origins[r] = true
+		}
+		domains := map[string]bool{}
+		for _, d := range s.RedirectDomains {
+			if domains[d] || !validRedirectDomain(d, origins) {
+				return bad
+			}
+			domains[d] = true
 		}
 		limit := int64(2 << 20)
 		if s.Format == "image" {

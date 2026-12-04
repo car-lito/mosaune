@@ -99,10 +99,16 @@ func providerSourceCall(client *http.Client, rate *providerRateGate, source tran
 		bounded.Timeout = client.Timeout
 	}
 	call := providerHTTPCall{Client: &bounded, URL: publicURL, CacheKey: publicURL, MaxBytes: source.MaxBytes, TTL: time.Duration(source.TTL(path)) * time.Second, Authorize: providerOrigins([]string{source.BaseURL}, nil)}
-	// Declared redirect origins are reachable only as redirect hops; a source
-	// with a credential declares none (transport.Profile.Validate).
-	if len(source.Redirects) > 0 && source.Auth == "" {
-		call.Redirect = providerOrigins(append([]string{source.BaseURL}, source.Redirects...), nil)
+	// Declared redirect origins and subdomains of declared redirect domains
+	// are reachable only as redirect hops; a source with a credential
+	// declares none (transport.Profile.Validate).
+	if (len(source.Redirects) > 0 || len(source.RedirectDomains) > 0) && source.Auth == "" {
+		call.Redirect = func(u *url.URL) error {
+			if !source.RedirectAllowed(u) {
+				return errors.New("Destination du fournisseur refusée.")
+			}
+			return nil
+		}
 	}
 	if source.Format == "json" {
 		call.Accept = "application/json"

@@ -1,3 +1,13 @@
+## 0.0.120 — contrats complétés pour le paquet MusicBrainz (E3, lot 2c)
+
+Décisions de #15 (Refs #15, #3). Détails : [PROVIDERS](../extensions/PROVIDERS.md).
+- **Sous-domaines de redirection** déclarés par source (`redirectDomains`). Le nom doit déjà être une origine exacte de la source. Chaque saut est contrôlé, la portée `*.nom` est affichée et couverte par l’accord réseau, et l’élargir retire l’accord.
+- **Configuration sans champ** (`fields: []`) : installation, formulaire « Aucun réglage », valeurs en sommeil conservées au fil des versions.
+- **Présentation des éditions musicales** (`presentation/v1`) choisie par le module, vérifiée et recopiée partout. Le noyau ne tient aucune liste de types de sortie.
+- **MusicBrainz** : le vrai manifeste (sans réglage, avec `*.archive.org`) s’installe sous une identité d’essai. La comparaison couvre aussi les pochettes redirigées et la présentation complète.
+- **Parcours liste → fiche** : un élément de liste n’a ni pistes ni version de fiche ; l’ouvrir charge l’édition complète.
+- `minCore` 0.0.120 pour ces trois ajouts.
+
 ## 0.0.119 — module MusicBrainz sur l’adaptateur générique, préparation (E3, lot 2c)
 
 Étape 2 du lot 2c, voie A (Refs #3). L’adaptateur MusicBrainz actuel reste en service.

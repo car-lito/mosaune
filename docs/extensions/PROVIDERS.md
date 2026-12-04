@@ -1,5 +1,28 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Contrats complétés pour le paquet MusicBrainz — 0.0.120
+
+Décisions de #15 (Refs #3). Ces trois ajouts demandent `minCore` 0.0.120. Les paquets existants ne changent pas.
+- **Sous-domaines de redirection (`transport`).** Une source peut déclarer `redirectDomains`, par exemple `["archive.org"]` pour Cover Art Archive. Ses redirections peuvent alors atteindre les **sous-domaines** de ce nom (`ia800100.us.archive.org`), jamais le nom lui-même par cette voie.
+  - **Le nom doit déjà être une origine exacte de la source** (adresse de base ou `redirects`). La portée élargit donc une destination déjà nommée ; elle n’en introduit pas une nouvelle.
+  - **Format du nom :** DNS normalisé (minuscules, sans point final, sans joker) d’au moins deux labels. Pas d’adresse IP, pas de port. Au plus 4 noms par source. Interdit sur une source authentifiée.
+  - **À chaque saut :** https seulement, sur le port par défaut, sans identifiant, et sous-domaine strict, découpé aux points. `archive.org` n’autorise ni `evilarchive.org`, ni `archive.org.exemple.invalid`. La chaîne reste limitée à 5 sauts, et le premier appel vise toujours l’adresse de base.
+  - **Accord réseau :** l’aperçu, la carte et l’accord affichent `*.archive.org`. Ajouter une portée, l’élargir (une origine exacte devenue un ensemble de sous-domaines) ou la déplacer vers une autre source retire l’accord.
+  - **Limite connue :** sans liste des suffixes publics dans le noyau, un nom à deux labels qui serait un suffixe public reste possible, s’il est déclaré comme origine exacte de la source. L’accord de l’administrateur porte sur ce qui est affiché.
+- **Configuration sans champ.** Un schéma de réglages peut déclarer `fields: []` (version 1 et titre obligatoires ; un schéma vide ou sans titre reste refusé).
+  - Aucune valeur n’est acceptée.
+  - L’interface affiche « Aucun réglage à renseigner » au lieu d’un formulaire.
+  - Une mise à jour sans champ garde, en sommeil, les valeurs d’une version qui en déclarait ; elles reviennent avec la restauration.
+  - Une liaison de transport vers un réglage absent reste invalide.
+- **Présentation des éditions musicales.** `metadata.music-catalog.v1` transporte en option `presentation` (`presentation/v1.Result` : libellé, mots-clés, format d’aperçu) pour chaque édition.
+  - Le module choisit le libellé (« Album », « Single », « EP » ou tout autre) ; le noyau n’en tient aucune liste.
+  - La présentation est vérifiée, puis recopiée dans la recherche, les listes, les profils et les fiches.
+  - Une présentation hors contrat fait refuser le résultat. Un serveur antérieur à 0.0.120 refuse un résultat qui en porte une.
+- **Exemple.** Le fournisseur musical fictif déclare une édition « Pièce sonore » (`minCore` 0.0.120).
+- **MusicBrainz.** Le vrai manifeste n’a aucun réglage, déclare `archive.org` et ses sous-domaines pour les pochettes, et transmet la présentation de `music-results`.
+  - Le test d’installation ne change que l’identité et la clé.
+  - La comparaison couvre aussi les pochettes d’édition redirigées et la présentation complète.
+
 ## Module MusicBrainz sur l’adaptateur générique — 0.0.119 (préparation)
 
 Étape 2 du lot 2c, voie A (#3). Rien ne change pour une installation existante : l’adaptateur MusicBrainz actuel reste en service, aucune migration n’est faite.
@@ -8,7 +31,7 @@ Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles
 - **Comparaison.** `TestMusicBrainzPortMatchesHostAdapter` installe ce module sous une identité d’essai et le compare à l’adaptateur actuel sur une source fictive locale. Les résultats et les requêtes sont identiques pour : recherche, découverte, éditions similaires, édition avec pistes, correspondance par titre, lien ou identifiant, identification d’artistes, prochaines sorties, pochette de groupe. Le profil a le même artiste, la même discographie et le même crédit de photo.
 - **Écarts voulus.** Référence d’image `visual:release/…` ; le portrait est enregistré avec son crédit (#12) ; une rangée a une seule page.
 - **Correction de l’adaptateur générique.** Un élément de liste musicale ne porte plus la version de fiche du fournisseur : seule une édition complète (`release`) la porte, comme avec l’adaptateur actuel.
-- **Questions ouvertes avant la migration :**
+- **Questions ouvertes avant la migration** (tranchées dans #15, réalisées en 0.0.120) :
   - **Hôtes de stockage d’archive.org.** Cover Art Archive redirige vers `archive.org`, puis vers un hôte de stockage variable (`ia….us.archive.org`). L’adaptateur actuel accepte tout `*.archive.org` ; un paquet ne peut déclarer que des origines exactes. Ce dernier saut est donc refusé : la plupart des pochettes d’édition manquent. Le test le vérifie.
   - **Paquet sans réglage.** Le format exige au moins un réglage. MusicBrainz n’en a aucun ; le test ajoute un réglage d’essai.
   - **Type de sortie.** L’adaptateur actuel indique « Album », « Single », « EP »… sur les cartes. `metadata.music-catalog.v1` ne transporte pas ce type.

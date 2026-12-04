@@ -89,11 +89,12 @@ func genericRedirectPolicy(next *http.Request, _ []*http.Request) error {
 var errUndeclaredRedirect = errors.New("Redirection non déclarée par le fournisseur refusée.")
 
 // genericSourceCall prepares a request on a declared source. A source follows
-// only the redirects it declares (transport.Source.Redirects), none otherwise,
+// only the redirects it declares (transport.Source.Redirects and
+// RedirectDomains), none otherwise,
 // not even towards its own origin.
 func (p *genericProvider) genericSourceCall(source transport.Source, path string, params url.Values, secret string) (providerHTTPCall, error) {
 	call, err := providerSourceCall(p.client, &p.rate, source, path, params, secret)
-	if err == nil && len(source.Redirects) == 0 {
+	if err == nil && len(source.Redirects) == 0 && len(source.RedirectDomains) == 0 {
 		call.Redirect = func(*url.URL) error { return errUndeclaredRedirect }
 	}
 	return call, err
