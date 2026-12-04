@@ -123,10 +123,13 @@ func (p *genericProvider) musicMetadata(r music.Release, detailVersion int) Meta
 	return m
 }
 
-func (p *genericProvider) musicPage(r music.Result, detailVersion int) DiscoveryPage {
+// musicPage lists editions without their tracks: a list item never claims
+// the provider's detail version, only a full edition ("release") does, so a
+// stored list item is completed when opened.
+func (p *genericProvider) musicPage(r music.Result) DiscoveryPage {
 	out := DiscoveryPage{Items: []Metadata{}, Page: r.Page, Pages: r.Pages}
 	for _, release := range r.Releases {
-		out.Items = append(out.Items, p.musicMetadata(release, detailVersion))
+		out.Items = append(out.Items, p.musicMetadata(release, 0))
 	}
 	return out
 }
@@ -162,11 +165,11 @@ func (p *genericProvider) musicDiscover(ctx context.Context, q DiscoveryQuery) (
 		if q.Seed != "" {
 			op, query = music.OpSimilar, music.Query{ID: q.Seed, Page: q.Page}
 		}
-		r, version, err := p.music(ctx, op, query)
+		r, _, err := p.music(ctx, op, query)
 		if err != nil {
 			return DiscoveryPage{}, err
 		}
-		return p.musicPage(r, version), nil
+		return p.musicPage(r), nil
 	})
 }
 
@@ -192,24 +195,24 @@ func (p *genericProvider) musicShelf(ctx context.Context, shelf, selector string
 			}
 			return nil
 		}
-		r, version, err := p.music(ctx, music.OpShelf, q, bySelection)
+		r, _, err := p.music(ctx, music.OpShelf, q, bySelection)
 		if err != nil {
 			return DiscoveryPage{}, err
 		}
-		return p.musicPage(r, version), nil
+		return p.musicPage(r), nil
 	})
 }
 
 func (p *genericProvider) musicProfile(ctx context.Context, id string, page int) (PersonProfile, error) {
 	return providerResult(ctx, p, func(ctx context.Context) (PersonProfile, error) {
-		r, version, err := p.music(ctx, music.OpProfile, music.Query{ID: id, Page: page})
+		r, _, err := p.music(ctx, music.OpProfile, music.Query{ID: id, Page: page})
 		if err != nil {
 			return PersonProfile{}, err
 		}
 		a := r.Artist
 		out := PersonProfile{ID: id, Name: a.Name, Detail: a.Detail, Page: r.Page, Pages: r.Pages, Works: []discoveryWork{}}
 		for _, release := range r.Releases {
-			out.Items = append(out.Items, ProfileItem{Kind: "music", Metadata: p.musicMetadata(release, version)})
+			out.Items = append(out.Items, ProfileItem{Kind: "music", Metadata: p.musicMetadata(release, 0)})
 		}
 		if a.ArtworkRef == "" {
 			return out, nil
@@ -275,11 +278,11 @@ func (p *genericProvider) MatchAlbums(ctx context.Context, _ string, q AlbumMatc
 	}
 	return providerResult(ctx, p, func(ctx context.Context) (AlbumMatchResult, error) {
 		if q.ID == "" {
-			r, version, err := p.music(ctx, music.OpMatch, music.Query{Title: q.Title, Artist: q.Artist, Page: q.Page})
+			r, _, err := p.music(ctx, music.OpMatch, music.Query{Title: q.Title, Artist: q.Artist, Page: q.Page})
 			if err != nil {
 				return AlbumMatchResult{}, err
 			}
-			return AlbumMatchResult{Page: p.musicPage(r, version)}, nil
+			return AlbumMatchResult{Page: p.musicPage(r)}, nil
 		}
 		id := q.ID
 		if !music.ID.MatchString(id) {

@@ -1,5 +1,18 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Module MusicBrainz sur l’adaptateur générique — 0.0.119 (préparation)
+
+Étape 2 du lot 2c, voie A (#3). Rien ne change pour une installation existante : l’adaptateur MusicBrainz actuel reste en service, aucune migration n’est faite.
+- **Module.** `extension-kit/providers/musicbrainz/source` réutilise le code existant du composant `music-results` (`modules/musicresults` : requêtes, lecture des réponses, parcours des pochettes et portraits). Il sert les contrats communs `metadata.music-catalog.v1` et `metadata.visual.v1`, et lit MusicBrainz seulement par `metadata.http.v1` sur ses sources déclarées.
+- **Déclarations.** `musicbrainz.GenericManifest` décrit le paquet : six sources (MusicBrainz à 1,1 s d’intervalle, Wikidata, Commons, Cover Art Archive avec sa redirection vers `archive.org`, deux origines d’images Wikimedia), recherche avec éditions similaires, rangée « prochaines sorties » par artiste, opérations `match`, `link`, `profile`, `artists` et parcours d’images. L’identité officielle (`musicbrainz`, `mosaune.musicbrainz-provider`) est une proposition : la migration la fixera.
+- **Comparaison.** `TestMusicBrainzPortMatchesHostAdapter` installe ce module sous une identité d’essai et le compare à l’adaptateur actuel sur une source fictive locale. Les résultats et les requêtes sont identiques pour : recherche, découverte, éditions similaires, édition avec pistes, correspondance par titre, lien ou identifiant, identification d’artistes, prochaines sorties, pochette de groupe. Le profil a le même artiste, la même discographie et le même crédit de photo.
+- **Écarts voulus.** Référence d’image `visual:release/…` ; le portrait est enregistré avec son crédit (#12) ; une rangée a une seule page.
+- **Correction de l’adaptateur générique.** Un élément de liste musicale ne porte plus la version de fiche du fournisseur : seule une édition complète (`release`) la porte, comme avec l’adaptateur actuel.
+- **Questions ouvertes avant la migration :**
+  - **Hôtes de stockage d’archive.org.** Cover Art Archive redirige vers `archive.org`, puis vers un hôte de stockage variable (`ia….us.archive.org`). L’adaptateur actuel accepte tout `*.archive.org` ; un paquet ne peut déclarer que des origines exactes. Ce dernier saut est donc refusé : la plupart des pochettes d’édition manquent. Le test le vérifie.
+  - **Paquet sans réglage.** Le format exige au moins un réglage. MusicBrainz n’en a aucun ; le test ajoute un réglage d’essai.
+  - **Type de sortie.** L’adaptateur actuel indique « Album », « Single », « EP »… sur les cartes. `metadata.music-catalog.v1` ne transporte pas ce type.
+
 ## Corrections de la revue des fournisseurs musicaux — 0.0.118
 
 Revue de la 0.0.117 (#11, #12, #13).

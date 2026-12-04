@@ -1,3 +1,11 @@
+## 0.0.119 — module MusicBrainz sur l’adaptateur générique, préparation (E3, lot 2c)
+
+Étape 2 du lot 2c, voie A (Refs #3). L’adaptateur MusicBrainz actuel reste en service.
+- **Module MusicBrainz** (`extension-kit/providers/musicbrainz/source`) bâti sur le code existant du composant `music-results`, et manifeste `musicbrainz.GenericManifest`.
+- **Comparaison** avec l’adaptateur actuel sur une source fictive (`TestMusicBrainzPortMatchesHostAdapter`) : mêmes résultats et mêmes requêtes, sauf écarts voulus (référence d’image, portrait enregistré avec son crédit, rangée d’une seule page).
+- **Adaptateur générique.** Un élément de liste musicale ne porte plus la version de fiche ; seule l’édition complète la porte.
+- **Trois questions avant la migration** ([PROVIDERS](../extensions/PROVIDERS.md)) : hôtes de stockage d’archive.org, paquet sans réglage, type de sortie (Album, Single…).
+
 ## 0.0.118 — corrections de la revue des fournisseurs musicaux (E3, lot 2c)
 
 Revue de la 0.0.117 (Refs #11, #12, #13, #14, #3).
