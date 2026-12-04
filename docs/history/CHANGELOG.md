@@ -1,3 +1,12 @@
+## 0.0.115 — redirections déclarées par source (E3, lot 2c)
+
+Première brique du portage de MusicBrainz sur l’adaptateur générique, selon les décisions du propriétaire du 4 décembre 2026 (Refs #3).
+- **Contrat de transport.** Une source peut déclarer `redirects` : les autres origines `https` vers lesquelles ses réponses peuvent rediriger (quatre au plus). Une source avec clé n’en déclare aucune ; aucun secret ne part vers une autre origine.
+- **Contrôle à chaque étape.** La première requête vise l’adresse de base. Chaque redirection doit rejoindre l’adresse de base ou une origine déclarée par la même source, en `https`, en cinq étapes au plus. Dans l’adaptateur générique, une source sans déclaration ne suit plus aucune redirection.
+- **Accord réseau.** Les destinations déclarées sont montrées à l’administrateur. Ajouter une destination, ou la déplacer vers une autre source, retire l’accord jusqu’à un nouvel accord.
+- **Compatibilité.** Un paquet qui déclare des redirections exige `minCore` 0.0.115. Le profil `tmdb.v1` et le composant musical actuel gardent leurs origines fixes et refusent toute déclaration. MusicBrainz garde pour l’instant sa règle actuelle vers `archive.org`.
+- **Tests** : contrat (`transport`), profil TMDB (`packageformat`) et parcours complet avec le paquet d’exemple contre une source fictive locale (`TestDeclaredRedirects`, `TestRedirectOriginsOnlyAsHops`, `TestRedirectWidening`).
+
 ## 0.0.114 — parcours administrateur après la migration de TMDB (E3, lot 2b)
 
 Vérification du parcours administrateur après migration (Refs #3), par les routes qu’appellent la carte du fournisseur et ses réglages.

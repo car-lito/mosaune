@@ -73,7 +73,29 @@ var genericImageRef = regexp.MustCompile(`^/[A-Za-z0-9_./-]{1,250}\.(?:jpg|jpeg|
 
 func newGenericProvider(c *catalog, id string) *genericProvider {
 	return &genericProvider{id: id, owner: c, state: providerLifecycle{moduleUnavailable: true}, gate: make(chan struct{}, 1),
-		client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirection refusée") }}}
+		client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: genericRedirectPolicy}}
+}
+
+// genericRedirectPolicy is the client's base rule: https only. Each call then
+// checks the hop against its source's declarations (genericSourceCall).
+func genericRedirectPolicy(next *http.Request, _ []*http.Request) error {
+	if next.URL.Scheme != "https" {
+		return errors.New("redirection refusée")
+	}
+	return nil
+}
+
+var errUndeclaredRedirect = errors.New("Redirection non déclarée par le fournisseur refusée.")
+
+// genericSourceCall prepares a request on a declared source. A source follows
+// only the redirects it declares (transport.Source.Redirects), none otherwise,
+// not even towards its own origin.
+func (p *genericProvider) genericSourceCall(source transport.Source, path string, params url.Values, secret string) (providerHTTPCall, error) {
+	call, err := providerSourceCall(p.client, &p.rate, source, path, params, secret)
+	if err == nil && len(source.Redirects) == 0 {
+		call.Redirect = func(*url.URL) error { return errUndeclaredRedirect }
+	}
+	return call, err
 }
 
 // reservedProviderIDs are the identities of the approved host adapters: a
@@ -163,10 +185,9 @@ func (p *genericProvider) Info() ProviderInfo {
 	info.AttributionLogo = m.Provider.AttributionLogo
 	info.DetailVersion = m.Provider.DetailVersion
 	if m.Transport != nil {
+		// Redirect destinations are shown like base origins: the consent covers both.
+		info.NetworkHosts = append(info.NetworkHosts, m.Transport.Hosts()...)
 		for _, s := range m.Transport.Sources {
-			if u, e := url.Parse(s.BaseURL); e == nil {
-				info.NetworkHosts = append(info.NetworkHosts, u.Host)
-			}
 			info.RequiresCredential = info.RequiresCredential || s.Auth != ""
 		}
 	}
@@ -406,7 +427,7 @@ func (p *genericProvider) fetch(ctx context.Context, pack packageformat.Package,
 		}
 		secret, _ = store.Secret(ctx, source.Credential)
 	}
-	call, err := providerSourceCall(p.client, &p.rate, source, request.Path, params, secret)
+	call, err := p.genericSourceCall(source, request.Path, params, secret)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +607,7 @@ func (p *genericProvider) Artwork(ctx context.Context, _ string, ref string) ([]
 		if err != nil {
 			return nil, err
 		}
-		call, err := providerSourceCall(p.client, &p.rate, source, path, nil, "")
+		call, err := p.genericSourceCall(source, path, nil, "")
 		if err != nil {
 			return nil, err
 		}
@@ -712,12 +733,7 @@ func (p *genericProvider) accessFor(m packageformat.Manifest) providerServiceAcc
 	if len(m.Descriptor.Services) != 1 || m.Transport == nil {
 		return access
 	}
-	hosts := []string{}
-	for _, s := range m.Transport.Sources {
-		if u, e := url.Parse(s.BaseURL); e == nil {
-			hosts = append(hosts, u.Host)
-		}
-	}
+	hosts := m.Transport.Hosts()
 	access.services = []extensionServiceView{{Name: packageformat.HTTPService, Label: "Consulter " + m.Name, Description: "Recherches, fiches et images depuis " + strings.Join(hosts, ", ") + ". Les clés restent gérées par Mosaune. Retirer cet accès arrête aussi les consultations en cours ; les fiches déjà enregistrées restent disponibles.", Operations: []string{"get"}}}
 	return access
 }

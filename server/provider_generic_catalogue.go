@@ -223,7 +223,7 @@ func (p *genericProvider) ResolveIdentifier(ctx context.Context, _ string, q met
 			}
 			secret, _ = store.Secret(ctx, source.Credential)
 		}
-		call, err := providerSourceCall(p.client, &p.rate, source, path, nil, secret)
+		call, err := p.genericSourceCall(source, path, nil, secret)
 		if err != nil {
 			return "", err
 		}

@@ -1,5 +1,25 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Redirections déclarées par source — 0.0.115
+
+Première brique du lot 2c (MusicBrainz sur l’adaptateur générique), décidée par le propriétaire le 4 décembre 2026. Une source du profil de transport peut déclarer `redirects` : les autres origines vers lesquelles ses réponses peuvent rediriger.
+
+```json
+{"id": "images", "baseURL": "https://images.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "redirects": ["https://miroir.exemple.invalid"]}
+```
+
+- **Forme.** Une origine `https://hôte` en minuscules, sans port, chemin, paramètre ni fragment. Au plus quatre par source, différentes de l’origine de la source.
+- **Aucun secret transmis.** Une source avec clé (`auth`) ne peut rien déclarer : sa clé n’est jamais envoyée vers une autre origine.
+- **Contrôle à chaque étape.** La première requête vise toujours l’adresse de base. Chaque redirection doit rejoindre l’adresse de base ou une origine déclarée par cette même source, en `https`. La chaîne est bornée à cinq redirections. Dans l’adaptateur générique, une source sans déclaration ne suit aucune redirection, même vers sa propre origine.
+- **Accord réseau.** Les destinations déclarées apparaissent dans la carte du fournisseur et dans la description de l’accès demandé. Une mise à jour qui ajoute une destination, ou la déplace vers une autre source, retire l’accord jusqu’à un nouvel accord de l’administrateur ; l’aperçu l’annonce (`consentNeeded`). Retirer une destination ne retire pas l’accord. Le lot 3 affinera ce retrait source par source.
+- **Versions.** Un paquet qui déclare des redirections exige `minCore` 0.0.115 ; un cœur plus ancien refuse le champ inconnu. Le profil `tmdb.v1` et le composant musical actuel gardent leurs origines fixes et refusent toute déclaration.
+- **Preuve** (`provider_redirects_test.go`), avec le paquet d’exemple et une source fictive locale :
+  - une redirection non déclarée est refusée ;
+  - la mise à jour qui déclare un miroir retire l’accord ; la redirection est suivie après le nouvel accord ;
+  - une origine non déclarée (directement ou après le miroir), un passage en `http` et une boucle sont refusés ;
+  - une origine déclarée n’est jamais visée directement ;
+  - la restauration sans miroir garde l’accord et ne suit plus la redirection.
+
 ## Migration officielle de TMDB — 0.0.111
 
 L’emplacement `tmdb` accepte deux sortes de paquets :

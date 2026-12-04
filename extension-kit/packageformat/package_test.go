@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	f "mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/providers/tmdb"
+	tp "mosaune/extensionkit/transport"
 	"testing"
 )
 
@@ -66,6 +67,23 @@ func TestSignedPackagesValidateBeforeExecution(t *testing.T) {
 		if _, e = f.Parse(archive(t, m, code, key, ""), pub, "0.0.43"); e == nil {
 			t.Fatal("unsupported signed declaration")
 		}
+	}
+	// The tmdb.v1 profile keeps its three fixed origins: no declared redirect.
+	m := fixture()
+	m.MinCore = "0.0.115"
+	m.CodeSHA256 = f.Hash(code)
+	transport := tp.Profile{Version: 1, Language: "fr-FR", Region: "FR", Sources: []tp.Source{
+		{ID: "api", BaseURL: "https://api.themoviedb.org/3", Format: "json", MaxBytes: 1 << 20, TimeoutMS: 5000, IntervalMS: 300, Credential: "apiToken", Auth: "key-or-bearer", QueryKey: "api_key"},
+		{ID: "images", BaseURL: "https://image.tmdb.org/t/p", Format: "image", MaxBytes: 1 << 20, TimeoutMS: 5000},
+		{ID: "trailers", BaseURL: "https://i.ytimg.com", Format: "image", MaxBytes: 1 << 20, TimeoutMS: 5000},
+	}}
+	m.Transport = &transport
+	if e = m.Validate("0.0.115"); e != nil {
+		t.Fatal("tmdb.v1 transport", e)
+	}
+	transport.Sources[1].Redirects = []string{"https://mirror.example.test"}
+	if m.Validate("0.0.115") == nil {
+		t.Fatal("tmdb.v1 redirect accepted")
 	}
 	if _, e = f.Parse(archive(t, fixture(), make([]byte, f.MaxCode+1), key, ""), pub, "0.0.43"); e == nil {
 		t.Fatal("compressed bomb")

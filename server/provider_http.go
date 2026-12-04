@@ -21,11 +21,18 @@ type providerHTTPCall struct {
 	MaxBytes                        int64
 	TTL                             time.Duration
 	Authorize                       func(*url.URL) error
-	Prepare                         func(*http.Request)
-	Wait                            func(context.Context) error
-	Validate                        func([]byte) error
-	BeforeCommit                    func(context.Context) (func(), error)
+	// Redirect checks every redirect hop; Authorize when nil. It may accept
+	// origins declared for redirects only, never reached directly.
+	Redirect     func(*url.URL) error
+	Prepare      func(*http.Request)
+	Wait         func(context.Context) error
+	Validate     func([]byte) error
+	BeforeCommit func(context.Context) (func(), error)
 }
+
+// maxProviderRedirects bounds a redirect chain, declared origins or not.
+const maxProviderRedirects = 5
+
 type providerHTTPStatusError struct{ Status int }
 
 func (e *providerHTTPStatusError) Error() string {
@@ -152,14 +159,18 @@ func fetchProviderHTTP(ctx context.Context, c providerHTTPCall) ([]byte, int, er
 	}
 	client := *c.Client
 	priorRedirect := client.CheckRedirect
+	hop := c.Authorize
+	if c.Redirect != nil {
+		hop = c.Redirect
+	}
 	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if len(via) > 5 || priorRedirect == nil {
+		if len(via) > maxProviderRedirects || priorRedirect == nil {
 			return errors.New("Redirection du fournisseur refusée.")
 		}
 		if err := priorRedirect(next, via); err != nil {
 			return err
 		}
-		return c.Authorize(next.URL)
+		return hop(next.URL)
 	}
 	response, e := client.Do(req)
 	if e != nil {

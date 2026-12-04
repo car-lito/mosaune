@@ -126,10 +126,14 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   3. **Migration officielle contrôlée.** Choix, activation, accords et version conservés, sur le modèle de l’emplacement TMDB.
   4. **Retrait** de `provider_musicbrainz*.go` et des noms MusicBrainz du contrat `musicresults`, après recette.
 
-  **Décisions du propriétaire avant tout code :**
-  - **Où vit la logique musicale.** (A) Dans un paquet fournisseur, comme TMDB : le composant `music-results` de la famille Musique est remplacé ou réduit. (B) Dans le composant de la famille : le serveur devient un hôte générique piloté par le composant sélectionné. A suit le modèle TMDB, B change moins l’existant.
-  - **Redirections entre origines** (Cover Art Archive → `archive.org`). Faut-il les déclarer par source dans le profil de transport ? Ce serait une extension générique de sécurité.
-  - **Parcours d’images en plusieurs étapes.** Primitive commune offerte à tout fournisseur, ou réservée aux paquets officiels ?
+  **Décisions du propriétaire (4 décembre 2026), avec les conditions de la revue (#3) :**
+  - **Voie A : paquet fournisseur autonome.** Les règles MusicBrainz, Cover Art Archive et Wikimedia vont dans le fournisseur ; la famille Musique garde les contrats et données communs. Le code WASM existant est réutilisé, sans deux moteurs métier en double. Une migration n’écrase jamais un composant de remplacement choisi par l’utilisateur (par exemple `music-results`).
+  - **Redirections déclarées par source** dans le contrat de transport versionné, sans nom de fournisseur dans l’hôte. Chaque destination et chaque étape sont contrôlées, la chaîne est bornée, aucun secret ne passe d’une origine à l’autre. Les destinations doivent être couvertes par l’accord ; en ajouter ou en changer retire l’accord concerné. Lien explicite avec le lot 3.
+  - **Images en plusieurs étapes : capacité commune** à tout fournisseur qui passe les mêmes contrôles de signature, de déclaration et d’accord, sans clé communautaire par défaut. Étapes, requêtes, durée totale et octets cumulés bornés. Le parcours est annulé, sans écriture tardive, au retrait de l’accord, à la désactivation ou au changement de paquet. Le module garde l’interprétation des réponses et les crédits.
+
+  **Avancement :**
+  - **0.0.115 :** redirections déclarées par source (contrat `transport`, contrôle à chaque étape, accord réseau), prouvées avec le paquet d’exemple contre une source fictive locale. MusicBrainz garde sa règle actuelle jusqu’à son portage.
+  - **À faire :** parcours d’images borné ; contrats musicaux et fournisseur musical fictif installé par le parcours normal ; comparaison avec l’adaptateur MusicBrainz ; migration contrôlée ; retrait. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
 ## Décisions du propriétaire (30 novembre 2026)
 

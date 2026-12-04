@@ -22,7 +22,54 @@ type Source struct {
 	Credential   string         `json:"credential,omitempty"`
 	Auth         string         `json:"auth,omitempty"`
 	QueryKey     string         `json:"queryKey,omitempty"`
+	// Redirects lists the other origins ("https://host") a response of this
+	// source may redirect to. The first request always targets BaseURL; every
+	// hop is checked against BaseURL and this list. A source with a credential
+	// declares none: a secret is never sent towards another origin. Like
+	// BaseURL, these origins are destinations the network consent must cover.
+	Redirects []string `json:"redirects,omitempty"`
 }
+
+// MaxRedirects bounds the declared redirect origins of one source.
+const MaxRedirects = 4
+
+// Origin returns "scheme://host" of the source's BaseURL.
+func (s Source) Origin() string {
+	u, e := url.Parse(s.BaseURL)
+	if e != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// Hosts lists every network destination the profile declares: base hosts,
+// then redirect hosts, without duplicates.
+func (p Profile) Hosts() []string {
+	hosts, seen := []string{}, map[string]bool{}
+	add := func(raw string) {
+		if u, e := url.Parse(raw); e == nil && u.Host != "" && !seen[u.Host] {
+			seen[u.Host] = true
+			hosts = append(hosts, u.Host)
+		}
+	}
+	for _, s := range p.Sources {
+		add(s.BaseURL)
+	}
+	for _, s := range p.Sources {
+		for _, r := range s.Redirects {
+			add(r)
+		}
+	}
+	return hosts
+}
+
+// validRedirect accepts a bare https origin: no user, port, path, query or
+// fragment, distinct from the source's own origin.
+func validRedirect(raw, own string) bool {
+	u, e := url.Parse(raw)
+	return e == nil && len(raw) <= 255 && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Port() == "" && u.Path == "" && u.RawPath == "" && !u.ForceQuery && u.RawQuery == "" && u.Fragment == "" && !strings.Contains(raw, "#") && raw == u.Scheme+"://"+u.Host && raw != own && strings.ToLower(raw) == raw
+}
+
 type Profile struct {
 	Version         int      `json:"version"`
 	Language        string   `json:"language"`
@@ -69,6 +116,16 @@ func (p Profile) Validate(settings configuration.Schema) error {
 			return bad
 		}
 		seen[s.ID] = true
+		if len(s.Redirects) > MaxRedirects || len(s.Redirects) > 0 && s.Auth != "" {
+			return bad
+		}
+		redirects := map[string]bool{}
+		for _, r := range s.Redirects {
+			if redirects[r] || !validRedirect(r, s.Origin()) {
+				return bad
+			}
+			redirects[r] = true
+		}
 		limit := int64(2 << 20)
 		if s.Format == "image" {
 			limit = 8 << 20

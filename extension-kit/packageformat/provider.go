@@ -26,6 +26,8 @@ const (
 	genericCatalogueMinCore = "0.0.108"
 	// Detail format version and attribution logo (E3 lot 2b, TMDB port).
 	genericPresentationMinCore = "0.0.110"
+	// Redirect origins declared per transport source (E3 lot 2c).
+	genericRedirectsMinCore = "0.0.115"
 )
 
 // AttributionLogo is the grammar of a declared attribution logo: a root file
@@ -145,6 +147,13 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 		}
 		if p.DetailVersion < 0 || p.DetailVersion > 1000 || (p.AttributionLogo != "" && !AttributionLogo.MatchString(p.AttributionLogo)) {
 			return invalid
+		}
+	}
+	if m.Transport != nil {
+		for _, s := range m.Transport.Sources {
+			if len(s.Redirects) != 0 && Compare(m.MinCore, genericRedirectsMinCore) < 0 {
+				return errors.New("Ce paquet déclare des redirections qui demandent Mosaune 0.0.115 ou plus récent.")
+			}
 		}
 	}
 	if p.Website != "" {
