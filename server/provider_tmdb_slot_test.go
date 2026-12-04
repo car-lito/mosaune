@@ -675,6 +675,131 @@ func TestTMDBPackageCommandsAcrossAdapterChange(t *testing.T) {
 	}
 }
 
+// The administrator's journey after the migration, through the routes the
+// provider card and its settings call: status, switch, settings and key, new
+// network consent, then restoration and the old consent (Refs #3).
+func TestTMDBAdminJourneyAfterMigration(t *testing.T) {
+	key := officialTestKey(t)
+	next := tmdbRelease(t, key, "0.9.0")
+	c, _ := testCatalog(t)
+	h, token := handlerFor(t, c, "video")
+	old := installedTMDB(t, c)
+	owner := "/api/v1/extensions/" + bundled.ModuleID
+	card := func() providerManagement {
+		t.Helper()
+		w := call(t, h, "GET", "/api/v1/metadata/provider-management", token, nil)
+		var items []providerManagement
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &items) != nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		for _, item := range items {
+			if item.ID == "tmdb" {
+				return item
+			}
+		}
+		t.Fatal("TMDB card missing")
+		return providerManagement{}
+	}
+	type settings struct {
+		Values                map[string]any         `json:"values"`
+		SecretsConfigured     map[string]bool        `json:"secretsConfigured"`
+		Services              []extensionServiceView `json:"services"`
+		AuthorizationsManaged bool                   `json:"authorizationsManaged"`
+	}
+	form := func() settings {
+		t.Helper()
+		w := call(t, h, "GET", owner+"/configuration", token, nil)
+		var s settings
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &s) != nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return s
+	}
+	consent := func() authorization.State {
+		t.Helper()
+		w := call(t, h, "GET", owner+"/authorizations", token, nil)
+		var s authorization.State
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &s) != nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return s
+	}
+	grant := func() {
+		t.Helper()
+		s := consent()
+		if w := call(t, h, "PUT", owner+"/authorizations", token, authorization.Patch{Revision: &s.Revision, Granted: s.Requested}); w.Code != 204 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	if w := call(t, h, "PUT", owner+"/configuration", token, map[string]any{"values": map[string]string{"apiToken": tmdbFakeSecret, "region": "FR"}}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/install", next.Archive, next.Checksum, old.Checksum); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
+	// Card: one switch, packages, settings; access shown as withdrawn.
+	item := card()
+	if !item.Activation || !item.Packages || item.RuntimeControl || item.ConfigurationOwner != bundled.ModuleID || !item.Enabled || item.Available || item.Runtime["serviceAccess"] || !item.Runtime["installed"] {
+		t.Fatalf("card after migration %+v", item)
+	}
+	// Settings: same form, key and region kept; the access section names the
+	// new service, requested and not granted.
+	s := form()
+	if !s.SecretsConfigured["apiToken"] || s.Values["region"] != "FR" || !s.AuthorizationsManaged || len(s.Services) != 1 || s.Services[0].Name != "metadata.http.v1" {
+		t.Fatalf("settings after migration %+v", s)
+	}
+	if a := consent(); len(a.Requested) != 1 || a.Requested[0].Name != "metadata.http.v1" || len(a.Granted) != 0 {
+		t.Fatalf("consent after migration %+v", a)
+	}
+	grant()
+	if item = card(); !item.Available || !item.Runtime["serviceAccess"] {
+		t.Fatalf("card after consent %+v", item)
+	}
+	// Settings change applied to the next consultation.
+	if w := call(t, h, "PUT", owner+"/configuration", token, map[string]any{"values": map[string]string{"language": "de-DE"}}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	source := &tmdbFakeSource{}
+	tmdbSlot(t, c).(*genericProvider).client.Transport = source
+	if w := call(t, h, "POST", "/api/v1/shelves", token, map[string]string{"provider": "tmdb", "kind": "films", "shelf": "now_playing"}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if sent := strings.Join(source.take(), " "); !strings.Contains(sent, "language=de-DE") || !strings.Contains(sent, "region=FR") {
+		t.Fatal("settings not used", sent)
+	}
+	// Switch off and on; the module switch of the TMDB adapter is absent.
+	for _, enabled := range []bool{false, true} {
+		if w := call(t, h, "PUT", "/api/v1/metadata/providers/tmdb/state", token, map[string]bool{"enabled": enabled}); w.Code != 200 || card().Enabled != enabled {
+			t.Fatal("switch", enabled, w.Code, w.Body.String())
+		}
+	}
+	if w := call(t, h, "PUT", "/api/v1/metadata/providers/tmdb/runtime", token, map[string]bool{"enabled": false}); w.Code != 404 {
+		t.Fatal("module switch offered after migration", w.Code)
+	}
+
+	// Restoration from the package panel.
+	w := call(t, h, "GET", "/api/v1/provider-packages/tmdb", token, nil)
+	var state providerPackageState
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &state) != nil || state.PreviousVersion != "0.8.0" || state.Package.Manifest.Descriptor.Version != "0.9.0" {
+		t.Fatal("package panel", w.Code, w.Body.String())
+	}
+	if w = call(t, h, "POST", "/api/v1/provider-packages/tmdb/rollback", token, map[string]string{"checksum": state.Package.Checksum, "previousChecksum": state.PreviousChecksum}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	item = card()
+	if !item.RuntimeControl || !item.Enabled || item.Available || item.Runtime["serviceAccess"] {
+		t.Fatalf("card after restoration %+v", item)
+	}
+	if s = form(); !s.SecretsConfigured["apiToken"] || s.Values["language"] != "de-DE" || len(s.Services) != 1 || s.Services[0].Name != "tmdb.api.v1" {
+		t.Fatalf("settings after restoration %+v", s)
+	}
+	grant()
+	if item = card(); !item.Available || !item.Runtime["serviceAccess"] {
+		t.Fatalf("card after consent to the restored release %+v", item)
+	}
+}
+
 func mustRead(t *testing.T, a providerServiceAccess) authorization.State {
 	t.Helper()
 	s, err := a.read(context.Background())

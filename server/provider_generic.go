@@ -300,7 +300,15 @@ func (p *genericProvider) providerRuntime() map[string]bool {
 	p.mu.Lock()
 	loaded := p.engine != nil
 	p.mu.Unlock()
-	return map[string]bool{"installed": pack != nil, "enabled": providerEnabled(p), "loaded": loaded, "safeMode": p.owner.extensionSafeMode}
+	runtime := map[string]bool{"installed": pack != nil, "enabled": providerEnabled(p), "loaded": loaded, "safeMode": p.owner.extensionSafeMode}
+	// Network consent, as the provider card shows it (an update that requests
+	// a new service waits for the administrator's consent).
+	if p.ServiceAccess().valid() {
+		p.state.mu.Lock()
+		runtime["serviceAccess"] = !p.state.accessDenied
+		p.state.mu.Unlock()
+	}
+	return runtime
 }
 
 // acquire returns the module engine for one call, started on demand with the

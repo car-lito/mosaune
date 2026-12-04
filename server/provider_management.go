@@ -35,10 +35,12 @@ func (c *catalog) providerManagementRoutes(mux *secureMux) {
 			if configurable, ok := p.(MetadataConfigurationProvider); ok {
 				item.ConfigurationOwner = configurable.ConfigurationOwner()
 			}
-			if runtime, ok := p.(providerRuntimeManager); ok {
-				item.RuntimeControl = true
-				item.Runtime = runtime.providerRuntime()
+			// State (installed, safe mode, access) for every adapter that reports
+			// it; the separate module switch only where the adapter has one.
+			if reporter, ok := p.(interface{ providerRuntime() map[string]bool }); ok {
+				item.Runtime = reporter.providerRuntime()
 			}
+			_, item.RuntimeControl = p.(providerRuntimeManager)
 			result = append(result, item)
 		}
 		sendJSON(w, 200, result)

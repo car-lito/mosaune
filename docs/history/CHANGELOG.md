@@ -1,3 +1,11 @@
+## 0.0.114 — parcours administrateur après la migration de TMDB (E3, lot 2b)
+
+Vérification du parcours administrateur après migration (Refs #3), par les routes qu’appellent la carte du fournisseur et ses réglages.
+- **Carte du fournisseur.** Pour tout adaptateur qui l’indique, la gestion des fournisseurs donne maintenant l’état d’exécution : paquet installé, mode de secours, accès en ligne. L’interrupteur du module n’est proposé que là où il existe. Un TMDB migré, en attente du nouvel accord, affiche ainsi « Accès en ligne retiré » et non « Indisponible ». Cela vaut aussi pour les fournisseurs génériques.
+- **Aperçu de mise à jour.** Quand la version demande un accès en ligne pas encore autorisé (`consentNeeded`), l’aperçu prévient que le fournisseur restera sans consultation jusqu’à l’accord, donné dans « Accès du module ».
+- **Test du parcours** (`TestTMDBAdminJourneyAfterMigration`) : carte après migration (un seul interrupteur, accès retiré), réglages et clé conservés, nouvel accord, réglage appliqué à la consultation suivante, désactivation puis réactivation, absence de l’interrupteur de module, restauration depuis le panneau du paquet, puis accord de l’ancien service.
+- **Interface :** vérification Svelte sans erreur, tests web réussis. Aucun essai dans le navigateur : il demande un paquet 0.9.0 signé par une clé officielle, donc la signature du propriétaire.
+
 ## 0.0.113 — commandes de paquet concurrentes à un changement d’adaptateur (E3, lot 2b)
 
 Correction de la 0.0.112 demandée par la revue (Refs #10, Refs #3).

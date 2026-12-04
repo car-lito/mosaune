@@ -95,6 +95,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
     - les choix sont conservés ; l’accès `metadata.http.v1`, plus large, attend un nouvel accord ;
     - l’outil de fabrication produit et vérifie le paquet générique.
   - **0.0.112 (revue, #9) :** une commande reçue pendant un changement d’adaptateur s’applique à l’adaptateur en service, ou est refusée. **0.0.113 (#10)** : idem pour l’installation, la restauration et le retrait de paquet.
+  - **0.0.114, parcours administrateur :** carte, réglages, nouvel accord et restauration sont vérifiés par les routes de l’interface. Un essai dans le navigateur attend le paquet signé officiellement.
   - **À faire :**
     - signer le paquet officiel (propriétaire) ;
     - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.
