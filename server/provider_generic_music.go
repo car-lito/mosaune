@@ -65,10 +65,16 @@ func declaredMusic(m packageformat.Manifest, op string, q music.Query) bool {
 
 // music runs one operation and checks its result against the contract and
 // the image declarations of the package that answered.
-func (p *genericProvider) music(ctx context.Context, op string, q music.Query) (music.Result, int, error) {
+func (p *genericProvider) music(ctx context.Context, op string, q music.Query, adjust ...func(packageformat.Manifest, *music.Query) error) (music.Result, int, error) {
 	var sent music.Query
 	detailVersion := 0
 	raw, err := p.call(ctx, music.Capability, op, func(t transport.Profile, pack packageformat.Package) (any, error) {
+		// Adjusted from the declarations of the package actually called (#13).
+		for _, a := range adjust {
+			if err := a(pack.Manifest, &q); err != nil {
+				return nil, err
+			}
+		}
 		if !declaredMusic(pack.Manifest, op, q) {
 			return nil, errGenericUndeclared
 		}
@@ -165,14 +171,28 @@ func (p *genericProvider) musicDiscover(ctx context.Context, q DiscoveryQuery) (
 }
 
 // musicShelf: selector is the kind for a shelf selected by kind, the
-// selected artist's identifier for a shelf selected by contributors.
+// selected artist's identifier for a shelf selected by contributors. Its
+// meaning comes from the shelf declaration of the package actually called,
+// never from its value: "music" is also a valid artist identifier (#13).
 func (p *genericProvider) musicShelf(ctx context.Context, shelf, selector string) (DiscoveryPage, error) {
 	return providerResult(ctx, p, func(ctx context.Context) (DiscoveryPage, error) {
 		q := music.Query{Shelf: shelf, Date: time.Now().UTC().Format("2006-01-02"), Page: 1}
-		if selector != "music" {
-			q.ID = selector
+		bySelection := func(m packageformat.Manifest, q *music.Query) error {
+			if m.Discovery == nil {
+				return errGenericUndeclared
+			}
+			declared, ok := m.Discovery.ForShelf("music", q.Shelf)
+			switch {
+			case !ok:
+				return errGenericUndeclared
+			case declared.Selector == "contributors":
+				q.ID = selector
+			case selector != "music":
+				return errors.New("Sélection par type : aucun artiste attendu.")
+			}
+			return nil
 		}
-		r, version, err := p.music(ctx, music.OpShelf, q)
+		r, version, err := p.music(ctx, music.OpShelf, q, bySelection)
 		if err != nil {
 			return DiscoveryPage{}, err
 		}
@@ -194,24 +214,57 @@ func (p *genericProvider) musicProfile(ctx context.Context, id string, page int)
 		if a.ArtworkRef == "" {
 			return out, nil
 		}
-		out.Image = assetURL(p.id, a.ArtworkRef)
-		// A credited photo comes from the image workflow; a slow or missing
-		// photo leaves the profile usable, without image.
-		if strings.HasPrefix(a.ArtworkRef, visual.Prefix) {
-			photoCtx, cancel := context.WithTimeout(ctx, genericMusicPhotoTimeout)
-			defer cancel()
-			_, credit, err := p.runVisual(photoCtx, a.ArtworkRef)
-			if cause := context.Cause(ctx); cause != nil {
-				return PersonProfile{}, cause
-			}
-			if err != nil {
-				out.Image = ""
-				return out, nil
-			}
-			out.ImageCredit, out.ImageLicense, out.ImageSource = credit.Author, credit.License, credit.Page
+		if !strings.HasPrefix(a.ArtworkRef, visual.Prefix) {
+			out.Image = assetURL(p.id, a.ArtworkRef)
+			return out, nil
 		}
+		// A credited photo: the image and its credit are resolved together,
+		// kept together, and the profile points at that very image (#12). A
+		// slow or missing photo leaves the profile usable, without image.
+		photoCtx, cancel := context.WithTimeout(ctx, genericMusicPhotoTimeout)
+		data, credit, err := p.runVisual(photoCtx, a.ArtworkRef)
+		cancel()
+		if cause := context.Cause(ctx); cause != nil {
+			return PersonProfile{}, cause
+		}
+		if err != nil {
+			return out, nil
+		}
+		imageID, err := p.pinVisual(ctx, a.ArtworkRef, data, credit)
+		if cause := context.Cause(ctx); cause != nil {
+			return PersonProfile{}, cause
+		}
+		if err != nil {
+			return out, nil
+		}
+		out.Image = pinnedAssetURL(p.id, a.ArtworkRef, imageID)
+		out.ImageCredit, out.ImageLicense, out.ImageSource = credit.Author, credit.License, credit.Page
 		return out, nil
 	})
+}
+
+// albumMatchModes lists the album matching paths the installed package
+// serves (#11): an identifier always (release is mandatory), title and
+// artist with "match", a link with "link". None for a video package.
+func (p *genericProvider) albumMatchModes() []string {
+	m, pack := p.manifest()
+	if pack == nil || !servesMusic(m) {
+		return nil
+	}
+	modes := []string{albumMatchByID}
+	if slices.Contains(m.Provider.Music, music.OpMatch) {
+		modes = append([]string{albumMatchByTitle}, modes...)
+	}
+	if slices.Contains(m.Provider.Music, music.OpLink) {
+		modes = append(modes, albumMatchByLink)
+	}
+	return modes
+}
+
+// offersArtistResolution reports a declared "artists" operation (#11).
+func (p *genericProvider) offersArtistResolution() bool {
+	m, pack := p.manifest()
+	return pack != nil && servesMusic(m) && slices.Contains(m.Provider.Music, music.OpArtists)
 }
 
 // MatchAlbums searches editions by title and artist, or reads one edition

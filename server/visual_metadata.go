@@ -101,7 +101,7 @@ func visualRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			http.NotFound(w, r)
 			return
 		}
-		resolver, ok := p.(ArtistResolver)
+		resolver, ok := artistResolutionOffered(p)
 		if !ok {
 			http.NotFound(w, r)
 			return

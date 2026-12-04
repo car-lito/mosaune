@@ -135,6 +135,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.115 :** redirections déclarées par source (contrat `transport`, contrôle à chaque étape, accord réseau), prouvées avec le paquet d’exemple contre une source fictive locale. MusicBrainz garde sa règle actuelle jusqu’à son portage.
   - **0.0.116 :** parcours d’images en plusieurs étapes, capacité commune `metadata.visual.v1` (bornes, sources déclarées, crédits lus par le module, arrêt au retrait de l’accord, à la désactivation ou au changement de paquet), prouvé de la même façon.
   - **0.0.117 :** contrat `metadata.music-catalog.v1` servi par l’adaptateur générique ; fournisseur musical fictif installé par le parcours normal (édition avec pistes, correspondance, liens, similaires, prochaines sorties, profil avec portrait crédité, identification d’artistes).
+  - **0.0.118 (revue, #11–#13) :** capacités annoncées d’après le paquet installé, portrait crédité lié à l’image servie, rangées interprétées d’après leur déclaration.
   - **À faire :** portage du module MusicBrainz sur ces contrats en réutilisant le code WASM existant, puis comparaison avec l’adaptateur MusicBrainz ; migration contrôlée ; retrait. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
 ## Décisions du propriétaire (30 novembre 2026)

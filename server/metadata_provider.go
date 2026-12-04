@@ -19,8 +19,10 @@ type MetadataProvider interface {
 }
 
 type ProviderInfo struct {
-	ImageReferences    bool               `json:"imageReferences"`
-	AlbumMatches       bool               `json:"albumMatches"`
+	ImageReferences bool `json:"imageReferences"`
+	AlbumMatches    bool `json:"albumMatches"`
+	// AlbumMatchModes: "title", "id", "link" (only the paths offered).
+	AlbumMatchModes    []string           `json:"albumMatchModes,omitempty"`
 	Profiles           bool               `json:"profiles"`
 	ResolveArtists     bool               `json:"resolveArtists"`
 	Available          bool               `json:"available"`

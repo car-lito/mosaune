@@ -161,11 +161,12 @@ func (c *catalog) providerInfo(ctx context.Context) []ProviderInfo {
 		info.Enabled = providerEnabled(p)
 		info.Available = providerAvailable(p)
 		_, info.ImageReferences = p.(ImageReferenceProvider)
-		_, info.AlbumMatches = p.(AlbumMatchProvider)
-		info.AlbumMatches = info.AlbumMatches && supportsProvider(p, "music")
+		// Announced from what the provider offers now, never from Go
+		// interfaces alone (#11).
+		info.AlbumMatchModes = albumMatchModes(p)
+		info.AlbumMatches = len(info.AlbumMatchModes) > 0
 		_, info.Profiles = profilesOffered(p)
-		_, info.ResolveArtists = p.(ArtistResolver)
-		info.ResolveArtists = info.ResolveArtists && info.Profiles && supportsProvider(p, "music")
+		_, info.ResolveArtists = artistResolutionOffered(p)
 		_, info.Discovery = p.(DiscoveryProvider)
 		surface, e := providerDiscoverySurface(ctx, p)
 		if e != nil {

@@ -1,5 +1,28 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Corrections de la revue des fournisseurs musicaux — 0.0.118
+
+Revue de la 0.0.117 (#11, #12, #13).
+- **Capacités annoncées selon le paquet (#11).** `GET /api/v1/metadata/providers` donne `albumMatchModes`, les chemins de correspondance que le paquet installé sert réellement :
+  - `id` toujours, car `release` est obligatoire ;
+  - `title` avec `match` ;
+  - `link` avec `link`.
+  `albumMatches` est vrai dès qu’un chemin existe. `resolveArtists` exige `artists` et les profils.
+  - Les routes appliquent la même règle. Une recherche par album sans `title` est refusée en 400, avant toute requête. L’identification d’artistes non offerte répond 404.
+  - Le formulaire « Corriger l’association » ne montre que les champs des chemins annoncés.
+  - Un adaptateur approuvé qui ne précise rien garde les trois chemins (compatibilité).
+- **Crédit lié à l’image servie (#12).** Pour un portrait `visual:…`, l’hôte résout l’image et son crédit ensemble, sous la garde d’écriture du fournisseur.
+  - Il enregistre l’image dans le stockage d’images commun et note quelle référence l’a produite, avec quel crédit. Cette note est une entrée du cache commun, conservée comme les autres images et sous la même limite.
+  - Le profil pointe vers cette image précise (`…&image=<empreinte>`). Ce chargement ne relance jamais le parcours : une source qui change, un cache déjà rempli ou une source en panne ne peuvent plus séparer l’image de son crédit.
+  - Une image inconnue ou demandée pour une autre référence répond 404.
+  - Une interruption pendant le parcours n’enregistre rien.
+- **Sélection d’après la déclaration (#13).** Le sens du paramètre d’une rangée (artiste ou type) vient de la déclaration de la rangée dans le paquet réellement appelé, jamais de sa valeur. `music` reste un identifiant d’artiste valide. Une rangée choisie par type refuse un artiste.
+- **Exemple.** Le paquet musical fictif déclare en plus la rangée `nouveautes`, choisie par type.
+- **Preuves** (`provider_music_review_test.go`, reprises des reproductions de la revue) :
+  - annonce HTTP et appels réels avec sept sous-ensembles d’opérations, après installation, mise à jour et restauration ;
+  - portrait avec source changeante, cache déjà rempli, source en panne au second chargement, référence étrangère, interruption ;
+  - artiste `music`, rangées par artiste et par type, rangée retirée par une mise à jour.
+
 ## Fournisseurs musicaux génériques — 0.0.117
 
 Troisième brique du lot 2c (voie A : paquet fournisseur autonome). Un paquet `metadata.v1` qui sert le seul type `music` répond au contrat `metadata.music-catalog.v1` (`extension-kit/capabilities/musiccatalog/v1`). Le contrat ne nomme aucun fournisseur ni service, et ne fixe aucun format d’identifiant (grammaire `musiccatalog.ID`).

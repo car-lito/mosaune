@@ -47,7 +47,15 @@ func providerImageRoutes(mux *secureMux, c *catalog, allowed func(string) bool) 
 			http.NotFound(w, r)
 			return
 		}
-		data, err := c.visualImage(r.Context(), p, ref)
+		var data []byte
+		var err error
+		if image := r.URL.Query().Get("image"); image != "" {
+			// A credited image: exactly the stored one, never a new run of
+			// its reference (#12).
+			data, err = c.pinnedImage(r.Context(), p, ref, image)
+		} else {
+			data, err = c.visualImage(r.Context(), p, ref)
+		}
 		if err != nil {
 			w.Header().Set("Cache-Control", "private, max-age=300")
 			http.NotFound(w, r)

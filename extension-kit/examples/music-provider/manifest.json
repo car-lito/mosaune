@@ -24,7 +24,10 @@
   "discovery": {
     "version": 1,
     "search": [{"kind": "music", "label": "Albums d’exemple", "placeholder": "Rechercher un album fictif…", "similar": true}],
-    "shelves": [{"id": "a-venir", "kind": "music", "label": "Prochaines sorties (fictif)", "selector": "contributors"}]
+    "shelves": [
+      {"id": "a-venir", "kind": "music", "label": "Prochaines sorties (fictif)", "selector": "contributors"},
+      {"id": "nouveautes", "kind": "music", "label": "Nouveautés (fictif)", "selector": "kind"}
+    ]
   },
   "settings": {
     "version": 1,

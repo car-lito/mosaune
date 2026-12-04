@@ -236,10 +236,13 @@ func TestGenericMusicProvider(t *testing.T) {
 	if w = call(t, h, "GET", "/api/v1/people/musique-exemple/a-1", token, nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &profile) != nil {
 		t.Fatal("profile", w.Code, w.Body.String())
 	}
-	if profile.Name != "Camille Exemple" || profile.ImageCredit != "Photographe fictif" || profile.ImageLicense != "CC BY 4.0" || profile.ImageSource != "https://portraits.exemple.invalid/a-1" || profile.Image != assetURL("musique-exemple", "visual:portrait/a-1") || len(profile.Works) != 1 {
+	if profile.Name != "Camille Exemple" || profile.ImageCredit != "Photographe fictif" || profile.ImageLicense != "CC BY 4.0" || profile.ImageSource != "https://portraits.exemple.invalid/a-1" || !strings.HasPrefix(profile.Image, assetURL("musique-exemple", "visual:portrait/a-1")+"&image=") || len(profile.Works) != 1 {
 		t.Fatal("profile content", w.Body.String())
 	}
 	// Artist identification.
+	if w = call(t, h, "GET", profile.Image, token, nil); w.Code != 200 || w.Body.Len() == 0 {
+		t.Fatal("credited portrait", w.Code)
+	}
 	if w = call(t, h, "POST", "/api/v1/people/musique-exemple/resolve", token, map[string]string{"name": "Camille"}); w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"a-1"`) || strings.Contains(w.Body.String(), "BAD REF") {
 		t.Fatal("artists", w.Code, w.Body.String())
 	}
@@ -266,7 +269,7 @@ func TestGenericMusicProvider(t *testing.T) {
 	if w = call(t, h, "GET", "/api/v1/people/musique-exemple/a-1", token, nil); w.Code != 404 {
 		t.Fatal("undeclared profile", w.Code, w.Body.String())
 	}
-	if w = match(map[string]any{"title": "Lumière fictive"}); w.Code != 502 || !strings.Contains(w.Body.String(), "non déclarée") {
+	if w = match(map[string]any{"title": "Lumière fictive"}); w.Code != 400 || !strings.Contains(w.Body.String(), "ne propose pas la recherche par album") {
 		t.Fatal("undeclared match", w.Code, w.Body.String())
 	}
 	if _, err = p.ResolveArtist(ctx, "Camille"); !errors.Is(err, errGenericUndeclared) || len(source.requests) != 0 {

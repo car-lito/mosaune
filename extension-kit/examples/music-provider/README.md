@@ -4,7 +4,7 @@ Source **fictive**, sans service réel. Elle prouve qu’un fournisseur musical 
 
 - `manifest.json` : fournisseur `musique-exemple` (type `music`), profil `metadata.v1`, `minCore` 0.0.117 ([PROVIDERS](../../../docs/extensions/PROVIDERS.md)). Il déclare :
   - les opérations `match`, `link`, `profile` et `artists` ; `search` et `release` sont toujours servies ;
-  - une recherche avec éditions similaires et la rangée `a-venir`, choisie par artiste (`contributors`) ;
+  - une recherche avec éditions similaires, la rangée `a-venir` choisie par artiste (`contributors`) et la rangée `nouveautes` choisie par type (depuis 0.0.118) ;
   - le parcours d’images (`visuals`) ;
   - trois sources `.invalid` : le catalogue JSON, les pochettes (avec un miroir de redirection déclaré) et les portraits.
 - `source/` : le module WASI. Il répond à `metadata.music-catalog.v1` et aux étapes de `metadata.visual.v1`. Il lit le catalogue fictif seulement par le service hôte `metadata.http.v1`, reconnaît ses propres liens d’édition, et fournit les crédits des portraits. Il n’a ni réseau, ni fichiers, ni clé.

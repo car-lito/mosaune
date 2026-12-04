@@ -123,10 +123,16 @@ func catalogue(r protocol.Request) (any, *protocol.Failure) {
 	case music.OpSimilar:
 		out, ok = list("/editions/"+q.ID+"/similaires", map[string]string{"page": page}, q.Page)
 	case music.OpShelf:
-		if q.Shelf != "a-venir" || q.ID == "" {
+		switch {
+		case q.Shelf == "a-venir" && q.ID != "":
+			// Selected by artist.
+			out, ok = list("/artistes/"+q.ID+"/sorties", map[string]string{"depuis": q.Date}, 1)
+		case q.Shelf == "nouveautes" && q.ID == "":
+			// Selected by kind.
+			out, ok = list("/nouveautes", map[string]string{"depuis": q.Date}, 1)
+		default:
 			return fail("invalid_query")
 		}
-		out, ok = list("/artistes/"+q.ID+"/sorties", map[string]string{"depuis": q.Date}, 1)
 		out.Pages = 1
 	case music.OpRelease:
 		var e edition
