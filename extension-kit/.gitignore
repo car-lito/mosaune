@@ -13,3 +13,4 @@
 /examples/detaillist/module.wasm
 /capabilities/recognition/v1/testdata/legacy.wasm
 /examples/provider/module-*.wasm
+/examples/music-provider/module-*.wasm

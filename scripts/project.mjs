@@ -56,6 +56,8 @@ try {
     // E3 demonstration provider, two releases for update and rollback tests.
     // module-autre announces another provider identity (module collision tests).
     for (const [name, flags] of [['1.0.0', '-X main.buildVersion=1.0.0'], ['1.1.0', '-X main.buildVersion=1.1.0'], ['autre', '-X main.providerID=autre']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `examples/provider/module-${name}.wasm`, './examples/provider/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
+    // E3 lot 2c music demonstration provider, two releases.
+    for (const name of ['1.0.0', '1.1.0']) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w -X main.buildVersion=${name}`, '-o', `examples/music-provider/module-${name}.wasm`, './examples/music-provider/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
     // TMDB module ported to the generic adapter: under an isolated test identity,
     // and as releases 0.9.0–0.9.2 for the packaging and migration tests.
     for (const [name, flags] of [['essai', '-X main.providerID=tmdb-essai'], ['0.9.0', '-X main.buildVersion=0.9.0'], ['0.9.1', '-X main.buildVersion=0.9.1'], ['0.9.2', '-X main.buildVersion=0.9.2']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `providers/tmdb/module-${name}.wasm`, './providers/tmdb/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "Musique d’exemple",
+  "publisher": "Exemple contributeur",
+  "description": "Source musicale fictive locale de démonstration : aucun service réel.",
+  "minCore": "0.0.117",
+  "adapter": "metadata.v1",
+  "provider": {
+    "id": "musique-exemple",
+    "kinds": ["music"],
+    "website": "https://musique.exemple.invalid",
+    "attribution": "Données musicales fictives de démonstration.",
+    "images": "pochettes",
+    "visuals": true,
+    "music": ["match", "link", "profile", "artists"],
+    "detailVersion": 1
+  },
+  "module": {
+    "id": "org.exemple.music-provider",
+    "version": "0.0.0",
+    "capabilities": ["system.health.v1", "metadata.music-catalog.v1", "metadata.visual.v1"],
+    "services": [{"name": "metadata.http.v1", "operations": ["get"]}]
+  },
+  "discovery": {
+    "version": 1,
+    "search": [{"kind": "music", "label": "Albums d’exemple", "placeholder": "Rechercher un album fictif…", "similar": true}],
+    "shelves": [{"id": "a-venir", "kind": "music", "label": "Prochaines sorties (fictif)", "selector": "contributors"}]
+  },
+  "settings": {
+    "version": 1,
+    "title": "Musique d’exemple",
+    "fields": [
+      {"id": "langue", "label": "Langue des fiches", "type": "select", "options": [{"value": "fr-FR", "label": "Français"}, {"value": "en-US", "label": "Anglais"}]}
+    ]
+  },
+  "transport": {
+    "version": 1,
+    "language": "fr-FR",
+    "region": "FR",
+    "languageSetting": "langue",
+    "sources": [
+      {"id": "catalogue", "baseURL": "https://musique.exemple.invalid/api", "format": "json", "maxBytes": 524288, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0},
+      {"id": "pochettes", "baseURL": "https://pochettes.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0, "redirects": ["https://miroir-pochettes.exemple.invalid"]},
+      {"id": "portraits", "baseURL": "https://portraits.exemple.invalid", "format": "image", "maxBytes": 1048576, "timeoutMs": 5000, "intervalMs": 0, "cacheSeconds": 0}
+    ]
+  }
+}

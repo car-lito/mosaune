@@ -3,8 +3,10 @@ package packageformat
 import (
 	"errors"
 	metadata "mosaune/extensionkit/capabilities/metadata/v1"
+	musiccatalog "mosaune/extensionkit/capabilities/musiccatalog/v1"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -31,6 +33,8 @@ const (
 	// Multi-step image workflow (E3 lot 2c).
 	genericVisualsMinCore = "0.0.116"
 	visualCapability      = "metadata.visual.v1"
+	// Music providers (E3 lot 2c).
+	genericMusicMinCore = "0.0.117"
 )
 
 // AttributionLogo is the grammar of a declared attribution logo: a root file
@@ -64,6 +68,10 @@ type ProviderDeclaration struct {
 	// (metadata.visual.v1): image references "visual:…" are resolved by the
 	// module step by step, on declared sources, within the host's bounds.
 	Visuals bool `json:"visuals,omitempty"`
+	// Music lists the metadata.music-catalog.v1 operations served beyond
+	// search and release (musiccatalog.Declarable). Only for a package that
+	// serves the single kind "music".
+	Music []string `json:"music,omitempty"`
 }
 
 // VideoLinks fixes the form of external video links. A link is Watch followed
@@ -175,12 +183,31 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 	if len(p.Kinds) < 1 || len(p.Kinds) > 2 {
 		return invalid
 	}
+	// A music provider serves music only, through metadata.music-catalog.v1.
+	music := len(p.Kinds) == 1 && p.Kinds[0] == "music"
 	kinds := map[string]bool{}
 	for _, k := range p.Kinds {
-		if (k != "films" && k != "series") || kinds[k] {
+		if (k != "films" && k != "series" && !music) || kinds[k] {
 			return invalid
 		}
 		kinds[k] = true
+	}
+	if music {
+		if Compare(m.MinCore, genericMusicMinCore) < 0 {
+			return errors.New("Ce paquet musical demande Mosaune 0.0.117 ou plus récent.")
+		}
+		if len(p.Catalogue) != 0 || p.Videos != nil || len(m.Identifiers) != 0 {
+			return invalid
+		}
+		declared := map[string]bool{}
+		for _, op := range p.Music {
+			if !slices.Contains(musiccatalog.Declarable, op) || declared[op] {
+				return invalid
+			}
+			declared[op] = true
+		}
+	} else if len(p.Music) != 0 {
+		return invalid
 	}
 	d := m.Descriptor
 	// The mosaune.* namespace belongs to official modules (as for local imports).
@@ -192,8 +219,11 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 		return errors.New("L’identifiant de module mosaune.* est réservé aux modules officiels.")
 	}
 	// The catalogue capability is declared exactly when something uses it.
-	catalogue := m.Discovery != nil || len(p.Catalogue) != 0
+	catalogue := !music && (m.Discovery != nil || len(p.Catalogue) != 0)
 	expected := 3
+	if music {
+		expected = 2
+	}
 	if catalogue {
 		expected++
 	}
@@ -207,7 +237,10 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 	for _, c := range d.Capabilities {
 		caps[c] = true
 	}
-	if !caps[HealthCapability] || !caps[searchCapability] || !caps[detailsCapability] || catalogue != caps[catalogCapability] || p.Visuals != caps[visualCapability] {
+	if !caps[HealthCapability] || p.Visuals != caps[visualCapability] {
+		return invalid
+	}
+	if music && !caps[musiccatalog.Capability] || !music && (!caps[searchCapability] || !caps[detailsCapability] || catalogue != caps[catalogCapability]) {
 		return invalid
 	}
 	operations := map[string]bool{}
@@ -221,9 +254,10 @@ func validateGeneric(m Manifest, core, officialProvider, officialModule string) 
 		if m.Discovery.Validate(p.Kinds) != nil {
 			return invalid
 		}
-		// Video kinds only: a shelf is selected by kind, never by contributor.
+		// Video shelves are selected by kind; a music shelf may also depend on
+		// a selected artist (contributors).
 		for _, shelf := range m.Discovery.Shelves {
-			if shelf.Selector != "kind" {
+			if shelf.Selector != "kind" && !(music && shelf.Selector == "contributors") {
 				return invalid
 			}
 		}

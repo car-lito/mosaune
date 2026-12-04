@@ -71,6 +71,7 @@ La démonstration cherche « Voyage », reçoit la fiche fictive « Voyage sous 
 |---|---|
 | protocol | Enveloppes de messages, version du protocole, identité de la demande et erreurs |
 | capabilities/metadata/v1 | Modèles et validations pour recherche et fiche simple de métadonnées |
+| capabilities/musiccatalog/v1 | Catalogue musical des fournisseurs génériques : éditions, correspondances, profils d’artistes (0.0.117) |
 | capabilities/visual/v1 | Parcours d’images en plusieurs étapes, commun aux fournisseurs déclarés (0.0.116) |
 | sdk | Aide facultative pour écrire une extension en Go |
 | runtime | Chargement et exécution WASI, annulation et limites choisies par l’hôte |

@@ -1,5 +1,36 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Fournisseurs musicaux génériques — 0.0.117
+
+Troisième brique du lot 2c (voie A : paquet fournisseur autonome). Un paquet `metadata.v1` qui sert le seul type `music` répond au contrat `metadata.music-catalog.v1` (`extension-kit/capabilities/musiccatalog/v1`). Le contrat ne nomme aucun fournisseur ni service, et ne fixe aucun format d’identifiant (grammaire `musiccatalog.ID`).
+
+- **Opérations.** Deux sont toujours servies :
+  - `search` (texte) ;
+  - `release` (une édition avec ses pistes, contributeurs, date, édition).
+  Les autres sont déclarées dans `provider.music` :
+  - `match` : correspondance d’albums par titre et artiste ;
+  - `link` : le module reconnaît ses propres liens d’édition, l’hôte n’en connaît aucun ;
+  - `profile` : artiste, détail, éditions, portrait ;
+  - `artists` : identification d’artistes par leur nom.
+  La surface de découverte déclare `similar` (éditions proches d’une édition) et les rangées. Une rangée peut être choisie par artiste (`contributors`) ; l’hôte lui transmet la date du jour.
+- **Déclaration.** Il faut le type `music` seul, la capacité `metadata.music-catalog.v1` (sans les capacités vidéo) et `minCore` 0.0.117. Sont refusés : un paquet vidéo qui déclare `music`, et un paquet musical qui déclare des fonctions vidéo (`catalogue`, `videos`, identifiants).
+- **Contrôles de l’hôte.**
+  - Chaque requête est vérifiée contre la déclaration du paquet en service au moment de l’appel.
+  - Chaque résultat est vérifié contre la requête : identité de l’édition ou de l’artiste demandé, page, bornes, pistes seulement pour `release`.
+  - Les références d’images doivent être déclarées : chemin sur la source d’images, ou `visual:…` avec le parcours déclaré.
+  - Provenance, adresses d’images et enregistrement restent ceux de l’hôte.
+  - Six requêtes au plus par opération.
+- **Portrait crédité.** Si le portrait d’un profil est une référence `visual:…`, l’hôte exécute le parcours, sept secondes au plus, pour obtenir le crédit (auteur, licence, page). Un portrait lent ou absent laisse le profil utilisable, sans image.
+- **Routes.** Ce sont les routes existantes : découverte, rangées, profils, correspondance d’albums et identification d’artistes. Elles s’ouvrent à ce fournisseur dès qu’il sert la musique.
+- **Preuve** (`provider_generic_music_test.go`), avec le paquet de démonstration `extension-kit/examples/music-provider` signé d’une clé de test, installé par les routes normales, contre une source fictive locale :
+  - pause, puis refus avant toute requête jusqu’à l’accord ;
+  - recherche avec la langue déclarée, éditions similaires, édition avec pistes ;
+  - pochette suivie vers son miroir déclaré ; pochette absente ;
+  - correspondance par titre et artiste, par identifiant et par lien reconnu ; liens étrangers refusés ;
+  - prochaines sorties d’un artiste ; profil avec portrait crédité ; identification d’artistes ;
+  - après une mise à jour qui retire des opérations, celles-ci sont refusées sans requête.
+- **Ce qui ne change pas encore.** MusicBrainz reste servi par son adaptateur actuel et son composant `music-results`. La route historique `/api/v1/music/matches` (sans fournisseur) reste liée à MusicBrainz. Ces deux points relèvent du portage et de la migration (étapes suivantes).
+
 ## Images en plusieurs étapes — 0.0.116
 
 Deuxième brique du lot 2c. Le parcours d’images en plusieurs étapes (`metadata.visual.v1`, `extension-kit/capabilities/visual/v1`) est une capacité commune. Il est ouvert à tout paquet qui passe les mêmes contrôles de signature, de déclaration et d’accord réseau, officiel ou non. Aucune clé communautaire n’est ajoutée.

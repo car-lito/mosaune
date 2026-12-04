@@ -53,7 +53,7 @@ func declaredOperation(m packageformat.Manifest, op string, q videocatalog.Query
 
 func (p *genericProvider) declares(op string) bool {
 	m, pack := p.manifest()
-	return pack != nil && m.Provider != nil && slices.Contains(m.Provider.Catalogue, op)
+	return pack != nil && m.Provider != nil && (slices.Contains(m.Provider.Catalogue, op) || servesMusic(m) && slices.Contains(m.Provider.Music, op))
 }
 
 // offersProfiles narrows ProfileProvider to the declared packages.
@@ -132,6 +132,9 @@ func (p *genericProvider) cataloguePage(r videocatalog.Result) DiscoveryPage {
 }
 
 func (p *genericProvider) Discover(ctx context.Context, _ string, q DiscoveryQuery) (DiscoveryPage, error) {
+	if q.Kind == "music" && p.musicProvider() {
+		return p.musicDiscover(ctx, q)
+	}
 	return providerResult(ctx, p, func(ctx context.Context) (DiscoveryPage, error) {
 		r, err := p.catalogue(ctx, "discover", videocatalog.Query{Kind: q.Kind, Text: q.Query, ID: q.Seed, Page: q.Page})
 		if err != nil {
@@ -142,6 +145,9 @@ func (p *genericProvider) Discover(ctx context.Context, _ string, q DiscoveryQue
 }
 
 func (p *genericProvider) Shelf(ctx context.Context, _ string, shelf, kind string) (DiscoveryPage, error) {
+	if p.musicProvider() {
+		return p.musicShelf(ctx, shelf, kind)
+	}
 	return providerResult(ctx, p, func(ctx context.Context) (DiscoveryPage, error) {
 		r, err := p.catalogue(ctx, "shelf", videocatalog.Query{Kind: kind, Shelf: shelf, Page: 1})
 		if err != nil {
@@ -152,6 +158,9 @@ func (p *genericProvider) Shelf(ctx context.Context, _ string, shelf, kind strin
 }
 
 func (p *genericProvider) Profile(ctx context.Context, _ string, id string, page int) (PersonProfile, error) {
+	if p.musicProvider() {
+		return p.musicProfile(ctx, id, page)
+	}
 	return providerResult(ctx, p, func(ctx context.Context) (PersonProfile, error) {
 		r, err := p.catalogue(ctx, "profile", videocatalog.Query{ID: id, Page: page})
 		if err != nil {

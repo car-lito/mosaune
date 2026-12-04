@@ -502,6 +502,9 @@ func (p *genericProvider) call(ctx context.Context, capability, operation string
 }
 
 func (p *genericProvider) Search(ctx context.Context, _ string, q MetadataQuery) ([]MetadataCandidate, error) {
+	if q.Kind == "music" && p.musicProvider() {
+		return p.musicSearch(ctx, q)
+	}
 	return providerResult(ctx, p, func(ctx context.Context) ([]MetadataCandidate, error) {
 		query := metadata.Query{Kind: q.Kind, Title: q.Title, Year: q.Year, Language: "xx"}
 		if query.Validate() != nil || !supportsProvider(p, q.Kind) {
@@ -538,6 +541,9 @@ func (p *genericProvider) validImage(ref string) bool {
 }
 
 func (p *genericProvider) Details(ctx context.Context, _ string, s MetadataSelection) (Metadata, error) {
+	if s.Kind == "music" && p.musicProvider() {
+		return p.musicDetails(ctx, s.ID)
+	}
 	return providerResult(ctx, p, func(ctx context.Context) (Metadata, error) {
 		selection := video.Selection{ID: s.ID, Kind: s.Kind, Season: s.Season, Episode: s.Episode, Language: "xx"}
 		if selection.Validate() != nil || !supportsProvider(p, s.Kind) {

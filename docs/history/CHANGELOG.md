@@ -1,3 +1,12 @@
+## 0.0.117 — fournisseurs musicaux sur l’adaptateur générique (E3, lot 2c)
+
+Troisième brique du portage de MusicBrainz, voie A (Refs #3).
+- **Contrat `metadata.music-catalog.v1`.** Opérations `search`, `release` (édition avec pistes), `match`, `link`, `similar`, `shelf`, `profile` et `artists`, sans nom de fournisseur ni format d’identifiant imposé. Requêtes et résultats sont bornés et vérifiés l’un contre l’autre.
+- **Adaptateur générique.** Un paquet qui sert le seul type `music` passe par les routes existantes de découverte, rangées, profils, correspondance d’albums et identification d’artistes. Chaque appel est vérifié contre les déclarations du paquet en service. Un portrait `visual:…` donne son crédit par le parcours d’images, en sept secondes au plus.
+- **Fournisseur musical fictif** (`extension-kit/examples/music-provider`) : vrai module WASM, catalogue, pochettes avec miroir de redirection déclaré, portraits crédités, liens reconnus par le module.
+- **Compatibilité.** `minCore` 0.0.117 est exigé. Un paquet vidéo ne peut pas déclarer d’opérations musicales, ni l’inverse. MusicBrainz est inchangé.
+- **Tests** : contrat (`capabilities/musiccatalog`), règles de déclaration, et parcours complet par les routes avec le paquet fictif installé normalement (`TestGenericMusicProvider`, `TestGenericMusicDeclaration`).
+
 ## 0.0.116 — images en plusieurs étapes, capacité commune (E3, lot 2c)
 
 Deuxième brique du portage de MusicBrainz, selon la décision du propriétaire du 4 décembre 2026 (Refs #3).
