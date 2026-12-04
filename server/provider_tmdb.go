@@ -23,6 +23,7 @@ type tmdbProvider struct {
 	apiBase        string
 	imageBase      string
 	rate           providerRateGate
+	keys           func() []trustedKey // official keys of this slot
 }
 
 func newTMDBProvider(db *sql.DB) *tmdbProvider {

@@ -41,9 +41,16 @@ func selectMetadataProviders(value string, available []metadataProviderFactory) 
 func suppliedMetadataProviders() []metadataProviderFactory {
 	return []metadataProviderFactory{
 		{ID: "tmdb", InstallDefault: installInitialTMDB, Create: func(c *catalog) (metadataProviderRuntime, error) {
+			if tmdbSlotGeneric(c) {
+				return newTMDBGeneric(c), nil
+			}
 			p := newTMDBProvider(c.db)
 			p.extension.blocked = func() bool { return c.extensionSafeMode }
+			p.keys = c.officialKeys
 			return p, nil
+		}, Serves: func(c *catalog, p MetadataProvider) bool {
+			_, generic := p.(*genericProvider)
+			return generic == tmdbSlotGeneric(c)
 		}},
 		{ID: "musicbrainz", Create: func(c *catalog) (metadataProviderRuntime, error) {
 			p := newMusicBrainzProvider(c.db)

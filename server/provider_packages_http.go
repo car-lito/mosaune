@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"mosaune/extensionkit/authorization"
 	"mosaune/extensionkit/packageformat"
 	"net/http"
+	"slices"
 )
 
 func (c *catalog) packageProvider(w http.ResponseWriter, r *http.Request) metadataPackageProvider {
@@ -74,6 +76,10 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 			problem(w, status, err.Error())
 			return
 		}
+		if err := c.recomposeProvider(r.Context(), r.PathValue("provider")); err != nil {
+			problem(w, 500, err.Error())
+			return
+		}
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("DELETE /api/v1/provider-packages/{provider}", func(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +97,10 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 		defer c.extensionMu.Unlock()
 		if err := p.removePackage(r.Context(), input.Checksum); err != nil {
 			problem(w, 409, err.Error())
+			return
+		}
+		if err := c.recomposeProvider(r.Context(), r.PathValue("provider")); err != nil {
+			problem(w, 500, err.Error())
 			return
 		}
 		w.WriteHeader(204)
@@ -188,18 +198,37 @@ func (c *catalog) packageUpload(w http.ResponseWriter, r *http.Request, p metada
 			return
 		}
 		services := c.serviceViews(pack.Manifest.Descriptor)
-		if generic, ok := p.(*genericProvider); ok {
-			// The candidate's own declarations, even before it is composed.
-			services = generic.accessFor(pack.Manifest).services
+		if servedByGeneric(pack.Manifest) {
+			// The candidate's own declarations, even before it is composed, and
+			// also for an approved slot whose adapter changes with this package.
+			services = (&genericProvider{owner: c}).accessFor(pack.Manifest).services
 			if services == nil {
 				services = []extensionServiceView{}
+			}
+		}
+		// Whether the stored consent already covers every requested service:
+		// an update never grants access, a new service waits for consent.
+		consentNeeded := false
+		if len(pack.Manifest.Descriptor.Services) > 0 {
+			state, e := (authorization.SQLStore{DB: c.db}).Read(r.Context(), pack.Manifest.Descriptor.ID)
+			for _, s := range pack.Manifest.Descriptor.Services {
+				for _, op := range s.Operations {
+					granted := false
+					for _, g := range state.Granted {
+						granted = granted || (g.Name == s.Name && slices.Contains(g.Operations, op))
+					}
+					consentNeeded = consentNeeded || e != nil || !granted
+				}
+			}
+			if pack.Manifest.Transport != nil && err == nil && networkWidened(old.Manifest, pack.Manifest) {
+				consentNeeded = true
 			}
 		}
 		provider := ""
 		if pack.Manifest.Provider != nil {
 			provider = pack.Manifest.Provider.ID
 		}
-		sendJSON(w, 200, map[string]any{"package": pack, "provider": provider, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": services})
+		sendJSON(w, 200, map[string]any{"package": pack, "provider": provider, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": services, "consentNeeded": consentNeeded})
 		return
 	}
 	if r.Header.Get("X-Mosaune-Package-Checksum") != pack.Checksum {
@@ -212,6 +241,12 @@ func (c *catalog) packageUpload(w http.ResponseWriter, r *http.Request, p metada
 	}
 	if installed != nil {
 		installed()
+	}
+	if m, ok := p.(MetadataProvider); ok {
+		if err := c.recomposeProvider(r.Context(), m.Info().ID); err != nil {
+			problem(w, 500, err.Error())
+			return
+		}
 	}
 	sendJSON(w, 201, pack)
 }

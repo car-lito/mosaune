@@ -77,6 +77,12 @@ type catalog struct {
 	providers   []MetadataProvider
 	// packageTrust replaces the official signing key in tests only.
 	packageTrust func() []trustedKey
+	// officialTrust replaces the official keys of approved adapter slots (TMDB)
+	// in tests only; production uses officialProviderKeys.
+	officialTrust func() []trustedKey
+	// providerFactories is the composition started by startMetadataProviders,
+	// kept to recompose a slot whose installed package changes adapter.
+	providerFactories []metadataProviderFactory
 }
 
 func openCatalog(dir string) (*catalog, error) {
@@ -356,7 +362,7 @@ func openCatalogWithComposition(dir string, factories []metadataProviderFactory,
 		db.Close()
 		return nil, e
 	}
-	c := &catalog{db: db, authRead: reader, dataDir: dir, packageTrust: testPackageTrust}
+	c := &catalog{db: db, authRead: reader, dataDir: dir, packageTrust: testPackageTrust, officialTrust: testOfficialTrust}
 	if c.accountCount() == 0 {
 		c.auth.code = rand.Text()
 	}

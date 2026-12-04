@@ -1,0 +1,441 @@
+package main
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"mosaune/extensionkit/authorization"
+	f "mosaune/extensionkit/packageformat"
+	bundled "mosaune/extensionkit/providers/tmdb"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// officialTestKey adds a test key to the official keys of approved slots, for
+// this test and every catalogue it reopens. Community trust is unchanged.
+func officialTestKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	testOfficialTrust = func() []trustedKey {
+		return append(officialProviderKeys(), trustedKey{Label: "Clé officielle de test", Key: pub})
+	}
+	t.Cleanup(func() { testOfficialTrust = nil })
+	return key
+}
+
+// tmdbRelease is the archive produced by the packaging tool's own function
+// (the one cmd/package-provider calls), from the compiled module.
+func tmdbRelease(t *testing.T, key ed25519.PrivateKey, release string) f.Package {
+	t.Helper()
+	code, err := os.ReadFile("../extension-kit/providers/tmdb/module-" + release + ".wasm")
+	if err != nil {
+		t.Fatal("build the TMDB modules first (node scripts/project.mjs check)", err)
+	}
+	raw, err := bundled.Release(release, code, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack, _, err := f.ParseSigned(raw, []ed25519.PublicKey{key.Public().(ed25519.PublicKey)}, version, bundled.PackageProfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pack
+}
+
+func tmdbSlot(t *testing.T, c *catalog) MetadataProvider {
+	t.Helper()
+	p := c.provider("tmdb")
+	if p == nil {
+		t.Fatal("TMDB slot missing")
+	}
+	return p
+}
+
+func installedTMDB(t *testing.T, c *catalog) f.Package {
+	t.Helper()
+	pack, err := tmdbSlot(t, c).(metadataPackageProvider).installedPackage(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pack
+}
+
+func grantAccess(t *testing.T, p MetadataProvider, grant bool) {
+	t.Helper()
+	ctx := context.Background()
+	access := p.(MetadataAuthorizationProvider).ServiceAccess()
+	state, err := access.read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	granted := state.Requested
+	if !grant {
+		granted = nil
+	}
+	if err = access.apply(ctx, authorization.Patch{Revision: &state.Revision, Granted: granted}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// E3 lot 2b step 3 (#3): the official migration of an existing TMDB
+// installation is an explicit update to the metadata.v1 release. The slot
+// changes adapter, keeps its choices, settings and key, asks for the new
+// network consent, survives a restart, and can be restored to 0.8.0.
+func TestTMDBOfficialMigrationAndRollback(t *testing.T) {
+	key := officialTestKey(t)
+	c, dir := testCatalog(t) // fresh catalogue: 0.8.0 provisioned, consent given
+	ctx := context.Background()
+	h, token := handlerFor(t, c, "video")
+	legacy := tmdbSlot(t, c).(*tmdbProvider)
+	old := installedTMDB(t, c)
+	if old.Manifest.Descriptor.Version != "0.8.0" || !legacy.ServiceAccess().allows(mustRead(t, legacy.ServiceAccess())) {
+		t.Fatal("fresh catalogue not on 0.8.0 with consent")
+	}
+	// Choices of the existing installation: key and language.
+	if w := call(t, h, "PUT", "/api/v1/extensions/mosaune.tmdb-search/configuration", token, map[string]any{"values": map[string]string{"apiToken": tmdbFakeSecret, "language": "en-US"}}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	next := tmdbRelease(t, key, "0.9.0")
+
+	// The preview announces the new service and that consent is needed.
+	w := uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/preview", next.Archive, next.Checksum, old.Checksum)
+	var preview struct {
+		ConsentNeeded bool                   `json:"consentNeeded"`
+		Services      []extensionServiceView `json:"services"`
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &preview) != nil || !preview.ConsentNeeded || len(preview.Services) != 1 || preview.Services[0].Name != f.HTTPService {
+		t.Fatal("preview", w.Code, w.Body.String())
+	}
+	if w = uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/install", next.Archive, next.Checksum, old.Checksum); w.Code != 201 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	ported, ok := tmdbSlot(t, c).(*genericProvider)
+	if !ok {
+		t.Fatal("slot not recomposed on the generic adapter")
+	}
+	if !legacy.lifecycle().closed {
+		t.Fatal("replaced adapter still running")
+	}
+	state, err := ported.packageState(ctx)
+	if err != nil || state.Package.Manifest.Descriptor.Version != "0.9.0" || state.PreviousVersion != "0.8.0" || !providerEnabled(ported) {
+		t.Fatal("migrated state", state, err)
+	}
+	// Same settings and key, same identity, same declared presentation.
+	if secret, _ := ported.ReadCredential(ctx); secret != tmdbFakeSecret || ported.ConfigurationOwner() != bundled.ModuleID || ported.Info().AttributionLogo != "/tmdb-logo.svg" {
+		t.Fatal("settings or identity lost")
+	}
+	// The tmdb.api.v1 consent does not cover metadata.http.v1: refused before
+	// any network access.
+	source := &tmdbFakeSource{}
+	ported.client.Transport = source
+	access := ported.ServiceAccess()
+	if access.allows(mustRead(t, access)) || providerAvailable(ported) {
+		t.Fatal("new service granted implicitly")
+	}
+	if _, err = ported.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Le Film"}); !errors.Is(err, errProviderAccessDenied) || len(source.take()) != 0 {
+		t.Fatal("search without consent", err)
+	}
+	grantAccess(t, ported, true)
+	if got, err := ported.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Le Film"}); err != nil || len(got) != 2 {
+		t.Fatal("search after consent", got, err)
+	}
+	if sent := strings.Join(source.take(), " "); !strings.Contains(sent, "language=en-US") || !strings.Contains(sent, tmdbFakeSecret) {
+		t.Fatal("kept language or key not used", sent)
+	}
+
+	// Consent withdrawn during a call: the call stops, nothing is stored.
+	cachedRows := func() int {
+		var n int
+		if e := c.db.QueryRow("SELECT COUNT(*) FROM provider_cache WHERE provider='tmdb'").Scan(&n); e != nil {
+			t.Fatal(e)
+		}
+		return n
+	}
+	before := cachedRows()
+	blocking := &blockingTMDB{inner: source, entered: make(chan struct{}, 1), release: make(chan struct{})}
+	ported.client.Transport = blocking
+	done := make(chan error, 1)
+	go func() {
+		_, e := ported.Search(ctx, "", MetadataQuery{Kind: "series", Title: "La Série"})
+		done <- e
+	}()
+	select {
+	case <-blocking.entered:
+	case <-time.After(15 * time.Second):
+		t.Fatal("call did not start")
+	}
+	grantAccess(t, ported, false)
+	close(blocking.release)
+	select {
+	case e := <-done:
+		if !errors.Is(e, errProviderAccessDenied) {
+			t.Fatal("call kept running after withdrawal", e)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("call stuck")
+	}
+	if cachedRows() != before {
+		t.Fatal("late result stored")
+	}
+	grantAccess(t, ported, true)
+
+	// Restart: the stored package decides the adapter; choices are kept.
+	c.close()
+	if c, err = openCatalog(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	reopened, ok := tmdbSlot(t, c).(*genericProvider)
+	if !ok || !providerAvailable(reopened) || installedTMDB(t, c).Checksum != next.Checksum {
+		t.Fatal("restart lost the migration")
+	}
+
+	// Restoration of 0.8.0: back on the TMDB adapter, key kept, and the
+	// tmdb.v1 consent waits for the administrator again (never re-derived).
+	h, token = handlerFor(t, c, "video")
+	if w = call(t, h, "POST", "/api/v1/provider-packages/tmdb/rollback", token, map[string]string{"checksum": next.Checksum, "previousChecksum": old.Checksum}); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	back, ok := tmdbSlot(t, c).(*tmdbProvider)
+	if !ok || installedTMDB(t, c).Checksum != old.Checksum || !reopened.lifecycle().closed {
+		t.Fatal("rollback not recomposed")
+	}
+	if secret, _ := back.ReadCredential(ctx); secret != tmdbFakeSecret {
+		t.Fatal("key lost by the rollback")
+	}
+	if back.ServiceAccess().allows(mustRead(t, back.ServiceAccess())) || providerAvailable(back) {
+		t.Fatal("old consent restored implicitly")
+	}
+	grantAccess(t, back, true)
+	if !providerAvailable(back) || !back.extensionStatus()["enabled"] {
+		t.Fatal("restored release unavailable", back.extensionStatus())
+	}
+	// The explicit choice of 0.8.0 survives a restart: no automatic upgrade.
+	c.close()
+	if c, err = openCatalog(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	if _, ok = tmdbSlot(t, c).(*tmdbProvider); !ok || installedTMDB(t, c).Manifest.Descriptor.Version != "0.8.0" {
+		t.Fatal("explicit version choice not kept")
+	}
+}
+
+// Choices of an existing installation survive the migration: a disabled
+// provider, a paused module, a refused consent; a removed package is never
+// reinstalled, and a reinstallation starts paused without consent.
+func TestTMDBMigrationKeepsChoices(t *testing.T) {
+	key := officialTestKey(t)
+	next := tmdbRelease(t, key, "0.9.0")
+	ctx := context.Background()
+	migrate := func(t *testing.T, c *catalog) *genericProvider {
+		t.Helper()
+		h, token := handlerFor(t, c, "video")
+		if w := uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/install", next.Archive, next.Checksum, installedTMDB(t, c).Checksum); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return tmdbSlot(t, c).(*genericProvider)
+	}
+	reopen := func(t *testing.T, c *catalog, dir string) *catalog {
+		t.Helper()
+		c.close()
+		next, err := openCatalog(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { next.close() })
+		return next
+	}
+
+	t.Run("disabled provider", func(t *testing.T) {
+		c, dir := testCatalog(t)
+		if err := tmdbSlot(t, c).(*tmdbProvider).setProviderEnabled(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+		if p := migrate(t, c); providerEnabled(p) {
+			t.Fatal("disabled provider enabled by the migration")
+		}
+		c = reopen(t, c, dir)
+		p := tmdbSlot(t, c).(*genericProvider)
+		if providerEnabled(p) {
+			t.Fatal("disabled provider enabled after restart")
+		}
+		// The single switch of the generic adapter is explicit and durable.
+		if err := p.setProviderEnabled(ctx, true); err != nil {
+			t.Fatal(err)
+		}
+		c = reopen(t, c, dir)
+		if !providerEnabled(tmdbSlot(t, c)) {
+			t.Fatal("explicit activation lost")
+		}
+	})
+	t.Run("paused module", func(t *testing.T) {
+		c, dir := testCatalog(t)
+		if err := tmdbSlot(t, c).(*tmdbProvider).setExtension(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+		if p := migrate(t, c); providerEnabled(p) {
+			t.Fatal("paused module activated by the migration")
+		}
+		if providerEnabled(tmdbSlot(t, reopen(t, c, dir))) {
+			t.Fatal("paused module activated after restart")
+		}
+	})
+	t.Run("refused consent", func(t *testing.T) {
+		c, _ := testCatalog(t)
+		grantAccess(t, tmdbSlot(t, c), false)
+		p := migrate(t, c)
+		if p.ServiceAccess().allows(mustRead(t, p.ServiceAccess())) {
+			t.Fatal("refused consent turned into a grant")
+		}
+	})
+	t.Run("removed package", func(t *testing.T) {
+		c, dir := testCatalog(t)
+		legacy := tmdbSlot(t, c).(*tmdbProvider)
+		if err := legacy.removePackage(ctx, installedTMDB(t, c).Checksum); err != nil {
+			t.Fatal(err)
+		}
+		c = reopen(t, c, dir)
+		if _, err := tmdbSlot(t, c).(metadataPackageProvider).installedPackage(ctx); err == nil {
+			t.Fatal("removed package reinstalled at startup")
+		}
+		if _, ok := tmdbSlot(t, c).(*tmdbProvider); !ok {
+			t.Fatal("empty slot not on its TMDB adapter")
+		}
+		// An explicit reinstallation of 0.9.0 starts paused and without consent.
+		h, token := handlerFor(t, c, "video")
+		if w := uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/install", next.Archive, next.Checksum, ""); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		p := tmdbSlot(t, c).(*genericProvider)
+		if providerEnabled(p) || p.ServiceAccess().allows(mustRead(t, p.ServiceAccess())) {
+			t.Fatal("reinstallation enabled or granted implicitly")
+		}
+	})
+}
+
+// Only an official signature, the exact official identity and the module
+// owned by the slot open the migration; a failed migration changes nothing.
+func TestTMDBMigrationRefusals(t *testing.T) {
+	key := officialTestKey(t)
+	c, _ := testCatalog(t)
+	ctx := context.Background()
+	h, token := handlerFor(t, c, "video")
+	old := installedTMDB(t, c)
+	code, err := os.ReadFile("../extension-kit/providers/tmdb/module-0.9.0.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sign := func(m f.Manifest, code []byte, k ed25519.PrivateKey) f.Package {
+		t.Helper()
+		raw, err := f.CreateWith(m, code, k, func(f.Manifest, string) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		pack, _, err := f.ParseSigned(raw, []ed25519.PublicKey{k.Public().(ed25519.PublicKey)}, version, func(f.Manifest, string) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pack
+	}
+	install := func(path string, pack f.Package, previous string) int {
+		return uploadArchive(t, h, token, path, pack.Archive, pack.Checksum, previous).Code
+	}
+	unchanged := func(name string) {
+		t.Helper()
+		if _, ok := tmdbSlot(t, c).(*tmdbProvider); !ok || installedTMDB(t, c).Checksum != old.Checksum {
+			t.Fatal("installation changed after refusal:", name)
+		}
+	}
+	// A community key trusted for generic providers is not an official key.
+	_, community, _ := ed25519.GenerateKey(rand.Reader)
+	c.packageTrust = func() []trustedKey {
+		return []trustedKey{{Label: "communauté", Key: community.Public().(ed25519.PublicKey)}}
+	}
+	if code := install("/api/v1/provider-packages/tmdb/install", sign(bundled.GenericManifest("0.9.0"), code, community), old.Checksum); code != 400 {
+		t.Fatal("community signature accepted", code)
+	}
+	unchanged("community signature")
+	// Official key, other identity.
+	other := bundled.GenericManifest("0.9.0")
+	other.Descriptor.ID = "mosaune.autre-module"
+	if code := install("/api/v1/provider-packages/tmdb/install", sign(other, code, key), old.Checksum); code != 400 {
+		t.Fatal("other official module accepted", code)
+	}
+	unchanged("other module")
+	// The official package through the community route: refused (mosaune.*,
+	// reserved provider), whatever the key.
+	official := tmdbRelease(t, key, "0.9.0")
+	c.packageTrust = func() []trustedKey { return []trustedKey{{Label: "test", Key: key.Public().(ed25519.PublicKey)}} }
+	if code := install("/api/v1/provider-package-installs/install", official, ""); code == 201 {
+		t.Fatal("official package installed as a community provider")
+	}
+	renamed := bundled.GenericManifest("0.9.0")
+	renamed.Descriptor.ID = "org.exemple.tmdb"
+	if code := install("/api/v1/provider-package-installs/install", sign(renamed, code, key), ""); code != 409 {
+		t.Fatal("community package took the tmdb identity", code)
+	}
+	unchanged("community route")
+	// Module that fails its startup check (announces another identity).
+	foreign, err := os.ReadFile("../extension-kit/providers/tmdb/module-essai.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := install("/api/v1/provider-packages/tmdb/install", sign(bundled.GenericManifest("0.9.0"), foreign, key), old.Checksum); code != 409 {
+		t.Fatal("failing module installed", code)
+	}
+	unchanged("startup check")
+	// Module identity no longer owned by the TMDB slot.
+	if _, err = c.db.Exec("UPDATE provider_modules SET provider='autre' WHERE module=?", bundled.ModuleID); err != nil {
+		t.Fatal(err)
+	}
+	if code := install("/api/v1/provider-packages/tmdb/install", official, old.Checksum); code != 409 {
+		t.Fatal("module of another provider taken", code)
+	}
+	unchanged("ownership")
+	if _, err = c.db.Exec("UPDATE provider_modules SET provider='tmdb' WHERE module=?", bundled.ModuleID); err != nil {
+		t.Fatal(err)
+	}
+	// Stale expected checksum (concurrent change): refused.
+	if code := install("/api/v1/provider-packages/tmdb/install", official, "ancienne"); code != 409 {
+		t.Fatal("stale migration accepted", code)
+	}
+	unchanged("stale checksum")
+	_ = ctx
+}
+
+func mustRead(t *testing.T, a providerServiceAccess) authorization.State {
+	t.Helper()
+	s, err := a.read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// blockingTMDB holds the first API request until released or cancelled.
+type blockingTMDB struct {
+	inner   http.RoundTripper
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingTMDB) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host == "api.themoviedb.org" {
+		select {
+		case b.entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-b.release:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	}
+	return b.inner.RoundTrip(r)
+}

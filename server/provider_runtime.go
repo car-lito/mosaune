@@ -21,6 +21,64 @@ type metadataProviderFactory struct {
 	InstallDefault func(context.Context, *sql.Tx) error
 	ID             string
 	Create         func(*catalog) (metadataProviderRuntime, error)
+	// Serves, when set, reports whether a composed adapter still runs the
+	// package installed in its slot. An approved slot may accept packages of
+	// two adapters (TMDB: tmdb.v1 releases and official metadata.v1 releases);
+	// after a change of adapter, Create builds the right one.
+	Serves func(*catalog, MetadataProvider) bool
+}
+
+var testOfficialTrust func() []trustedKey
+
+// officialKeys are the keys trusted for the packages of approved adapter
+// slots: only the official keys, never community keys.
+func (c *catalog) officialKeys() []trustedKey {
+	if c.officialTrust != nil {
+		return c.officialTrust()
+	}
+	return officialProviderKeys()
+}
+
+// recomposeProvider replaces the adapter of an approved slot when its
+// installed package now needs the other adapter. The caller holds
+// extensionMu. The new adapter starts from the stored choices (activation,
+// provider state, consent, settings); then the replaced adapter is stopped:
+// its calls are cancelled and none can commit a result afterwards.
+func (c *catalog) recomposeProvider(ctx context.Context, id string) error {
+	var factory *metadataProviderFactory
+	for i := range c.providerFactories {
+		if c.providerFactories[i].ID == id {
+			factory = &c.providerFactories[i]
+		}
+	}
+	current := c.provider(id)
+	if factory == nil || factory.Serves == nil || current == nil || factory.Serves(c, current) {
+		return nil
+	}
+	next, err := factory.Create(c)
+	if err == nil && (nilProvider(next) || next.Info().ID != id) {
+		err = fmt.Errorf("Identité du fournisseur %s incohérente.", id)
+	}
+	if err == nil {
+		err = next.StartMetadataProvider(ctx)
+	}
+	if err != nil {
+		if !nilProvider(next) {
+			_ = next.CloseMetadataProvider()
+		}
+		return fmt.Errorf("Le fournisseur %s doit être relancé : redémarrez Mosaune. %w", id, err)
+	}
+	if p, ok := current.(interface{ CloseMetadataProvider() error }); ok {
+		_ = p.CloseMetadataProvider()
+	}
+	c.providersMu.Lock()
+	defer c.providersMu.Unlock()
+	for i, p := range c.providers {
+		if p == current {
+			c.providers[i] = next
+		}
+	}
+	return nil
 }
 
 var providerRegistrationID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
@@ -83,6 +141,7 @@ func (c *catalog) startMetadataProviders(ctx context.Context, factories []metada
 	// Publish only the complete composition; failed startup leaves no providers.
 	c.providersMu.Lock()
 	c.providers = started
+	c.providerFactories = append([]metadataProviderFactory(nil), factories...)
 	c.providersMu.Unlock()
 	return nil
 }

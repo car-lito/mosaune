@@ -46,14 +46,18 @@ func (p *tmdbProvider) packageKey() ed25519.PublicKey {
 	return trustedProviderKey()
 }
 
-// packageHost: TMDB uses the generic installer with its pilot profile
-// (tmdb.v1); a test key, when set, replaces the official key.
+// packageHost: TMDB uses the generic installer with the profile of its slot
+// (tmdb.v1 releases, and metadata.v1 releases with the official identity),
+// official keys only; a test key, when set, replaces them.
 func (p *tmdbProvider) packageHost() providerPackageHost {
 	keys := officialProviderKeys
+	if p.keys != nil {
+		keys = p.keys
+	}
 	if p.extension.key != nil {
 		keys = func() []trustedKey { return []trustedKey{{Label: "Clé de test", Key: p.extension.key}} }
 	}
-	return providerPackageHost{db: p.db, provider: "tmdb", validate: packageformat.Manifest.Validate, keys: keys}
+	return providerPackageHost{db: p.db, provider: bundled.ProviderID, validate: bundled.PackageProfile, keys: keys}
 }
 func (p *tmdbProvider) installedPackage(ctx context.Context) (packageformat.Package, error) {
 	return p.packageHost().installed(ctx)
@@ -152,6 +156,14 @@ func (p *tmdbProvider) installPackage(ctx context.Context, pack packageformat.Pa
 	if p.extension.engine != nil {
 		_ = p.extension.engine.Close()
 		p.extension.engine = nil
+	}
+	if servedByGeneric(pack.Manifest) {
+		// Official migration: the stored package now runs on the generic
+		// adapter. This adapter stops serving; the catalogue recomposes the slot
+		// from the stored choices.
+		p.extension.installed, p.extension.enabled = true, false
+		p.setModuleAvailable(false)
+		return nil
 	}
 	p.extension.installed = true
 	p.extension.enabled = enabled

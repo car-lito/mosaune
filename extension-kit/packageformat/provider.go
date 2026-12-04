@@ -111,7 +111,23 @@ func (v VideoLinks) validate(m Manifest) error {
 // common format: films and series through metadata.search.v1 and
 // metadata.video-details.v1, no dependencies, and network access only through
 // HTTPService on declared sources.
-func ValidateGeneric(m Manifest, core string) error {
+func ValidateGeneric(m Manifest, core string) error { return validateGeneric(m, core, "", "") }
+
+// ValidateOfficialGeneric is the generic profile for one official provider
+// slot: the same rules, with the provider and module identities pinned. It is
+// the only way a mosaune.* module passes the generic rules, and only for that
+// exact identity. Signature and module ownership are checked by the caller
+// (official keys, provider_modules); this profile proves neither.
+func ValidateOfficialGeneric(provider, module string) Validator {
+	return func(m Manifest, core string) error {
+		if provider == "" || !strings.HasPrefix(module, "mosaune.") {
+			return errIncompatible
+		}
+		return validateGeneric(m, core, provider, module)
+	}
+}
+
+func validateGeneric(m Manifest, core, officialProvider, officialModule string) error {
 	invalid := errIncompatible
 	p := m.Provider
 	if m.Adapter != GenericAdapter || p == nil || !semver.MatchString(m.MinCore) || Compare(m.MinCore, genericMinCore) < 0 || !providerID.MatchString(p.ID) || len(p.Attribution) > 300 || len(p.Website) > 200 {
@@ -149,7 +165,11 @@ func ValidateGeneric(m Manifest, core string) error {
 	}
 	d := m.Descriptor
 	// The mosaune.* namespace belongs to official modules (as for local imports).
-	if strings.HasPrefix(d.ID, "mosaune.") {
+	if officialProvider != "" {
+		if p.ID != officialProvider || d.ID != officialModule {
+			return errors.New("Ce paquet officiel est destiné à un autre fournisseur ou module.")
+		}
+	} else if strings.HasPrefix(d.ID, "mosaune.") {
 		return errors.New("L’identifiant de module mosaune.* est réservé aux modules officiels.")
 	}
 	// The catalogue capability is declared exactly when something uses it.

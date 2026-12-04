@@ -36,10 +36,18 @@ Au redémarrage, le programme est lu depuis l’archive installée, sa signature
 Depuis la racine du projet, avec Go installé :
 
 ```powershell
-./scripts/build-provider.ps1 -Key 'C:/chemin-prive/mosaune-provider.private' -Version '0.4.2'
+./scripts/build-provider.ps1 -Key 'C:/chemin-prive/mosaune-provider.private' -Version '0.9.0'
 ```
 
-Le script compile le programme du fournisseur avec sa propre version et signe `resources/packages/tmdb-0.4.2.mosaune.zip`. Il ne reconstruit pas le serveur. La clé privée existante est requise ; son contenu n’est jamais affiché ni embarqué dans le paquet. La clé publique seule peut être versionnée. Conserver une sauvegarde privée de la clé ; la perdre exige une rotation explicite de confiance. Le script refuse de remplacer silencieusement une clé publique déjà différente.
+**Depuis 0.0.111**, la source TMDB sert l’adaptateur générique. L’outil (`cmd/package-provider`, via `tmdb.Release`) ne produit donc plus que des paquets `metadata.v1` de version 0.9.0 ou plus, avec le manifeste `tmdb.GenericManifest`. Avant d’écrire l’archive, il la relit avec sa signature et le profil de l’emplacement TMDB, puis lance le test de démarrage du module (version et identité `tmdb`). Il refuse :
+- les anciennes options `-discovery`, `-transport` et `-identifiers` ;
+- une version antérieure à 0.9.0 ;
+- un module qui annonce une autre version ou une autre identité ;
+- une archive déjà présente, qui n’est jamais remplacée.
+
+Les archives 0.4.0–0.8.0 publiées restent inchangées et ne peuvent plus être refaites. Les paragraphes historiques ci-dessus décrivent le profil `tmdb.v1` ; la migration vers `metadata.v1` est décrite dans [PROVIDERS](../docs/extensions/PROVIDERS.md).
+
+Le script compile le programme du fournisseur avec sa propre version et signe `resources/packages/tmdb-<version>.mosaune.zip`. Il ne reconstruit pas le serveur. La clé privée existante est requise ; son contenu n’est jamais affiché ni embarqué dans le paquet. La clé publique seule peut être versionnée. Conserver une sauvegarde privée de la clé ; la perdre exige une rotation explicite de confiance. Le script refuse de remplacer silencieusement une clé publique déjà différente.
 
 Pour un nouveau projet sans clé publique, l’option `-NewSigningKey` initialise une paire. Elle n’autorise pas la rotation d’un serveur existant. Ne pas publier les fichiers `.private` : ils sont aussi exclus par le `.gitignore` du projet.
 

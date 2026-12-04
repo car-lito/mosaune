@@ -90,8 +90,11 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
     - le programme TMDB n’utilise plus que `metadata.http.v1` ;
     - `tmdb.GenericManifest` le décrit entièrement, avec en plus la version des fiches et le logo d’attribution ;
     - sous une identité d’essai, il donne les mêmes résultats et requêtes que le paquet 0.8.0 exécuté par l’adaptateur TMDB.
+  - **0.0.111, migration officielle contrôlée (clé de test) :**
+    - l’emplacement TMDB accepte une version `metadata.v1` seulement si elle a une signature officielle, l’identité exacte et la propriété du module ; il change alors d’adaptateur ;
+    - les choix sont conservés ; l’accès `metadata.http.v1`, plus large, attend un nouvel accord ;
+    - l’outil de fabrication produit et vérifie le paquet générique.
   - **À faire :**
-    - préparer la migration officielle avec une clé de test. Elle doit s’appuyer sur la signature autorisée et la propriété enregistrée du module (`provider_modules`), sans ouvrir `mosaune.*` aux paquets communautaires. Elle ne doit réactiver ni un paquet retiré, ni un paquet désactivé, ni un choix explicite ;
     - signer le paquet officiel (propriétaire) ;
     - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.
 - **Lot 2c :** MusicBrainz (décision du propriétaire).

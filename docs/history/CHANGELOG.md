@@ -1,3 +1,22 @@
+## 0.0.111 — migration officielle contrôlée de TMDB (E3, lot 2b, étape 3)
+
+Troisième étape de la migration de TMDB (Refs #3), préparée avec une clé officielle de test.
+- **Chaîne de fabrication.** L’outil `cmd/package-provider` construisait encore un manifeste `tmdb.v1` alors qu’il compilait la nouvelle source.
+  - Il passe maintenant par `tmdb.Release` : manifeste générique, puis relecture signée et test de démarrage de l’archive produite, avant toute écriture.
+  - Il refuse les anciennes options, une version antérieure à 0.9.0, un module d’une autre version ou identité, et l’écrasement d’une archive existante.
+- **Format.** `ValidateOfficialGeneric` applique les règles génériques avec une identité officielle fixée. C’est le seul cas où un module `mosaune.*` passe ces règles.
+- **Serveur.**
+  - L’emplacement TMDB accepte les versions `tmdb.v1` et, avec une clé officielle, l’identité exacte et la propriété du module, les versions `metadata.v1`.
+  - Après une installation, une restauration ou un retrait, et au démarrage, l’emplacement est servi par l’adaptateur qui correspond au paquet installé (`recomposeProvider`).
+  - L’état du fournisseur enregistré par TMDB est respecté par l’adaptateur générique.
+- **Accord réseau.** `metadata.http.v1` est plus large que `tmdb.api.v1` : l’ancien accord n’est jamais transféré. Le module attend un nouvel accord, annoncé par l’aperçu (`consentNeeded`). Il en va de même après une restauration.
+- **Tests.**
+  - Catalogue neuf et existant, migration, accord, révocation pendant un appel, redémarrage, restauration et version choisie.
+  - Fournisseur désactivé, module en pause, accord refusé, paquet retiré.
+  - Refus : signature, identité, route, propriété, test de démarrage, aperçu périmé.
+  - Outil réel dans un dossier temporaire.
+- **Non inclus :** signature officielle (propriétaire), essai dans l’interface, retrait du Go propre à TMDB. L’écran de pause propre à TMDB (`/metadata/tmdb-runtime`) ne s’applique pas à un TMDB migré, qui a un seul interrupteur. Non essayé dans le navigateur.
+
 ## 0.0.110 — module TMDB porté sur l’adaptateur générique (E3, lot 2b, étape 2)
 
 Deuxième étape de la migration de TMDB (Refs #3).

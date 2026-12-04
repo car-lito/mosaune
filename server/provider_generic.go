@@ -48,6 +48,15 @@ type genericProvider struct {
 	engine *runtime.Engine
 	client *http.Client
 	rate   providerRateGate
+	// An approved slot (TMDB) sets its own profile and official keys, and the
+	// module identities repositories may deliver to it. Nil means a community
+	// provider: generic profile, trusted keys, no repository binding.
+	validate      packageformat.Validator
+	keys          func() []trustedKey
+	repositoryIDs []string
+	// handedOver: the installed package now needs another adapter; this one
+	// stays unavailable until the catalogue recomposes the slot.
+	handedOver bool
 }
 
 var errGenericUnavailable = errors.New("Le module du fournisseur ne démarre pas. Vérifiez ou restaurez son paquet dans Extensions.")
@@ -102,7 +111,20 @@ func genericProfile(id string) packageformat.Validator {
 }
 
 func (p *genericProvider) host() providerPackageHost {
-	return providerPackageHost{db: p.owner.db, provider: p.id, validate: genericProfile(p.id), keys: p.owner.providerTrust}
+	h := providerPackageHost{db: p.owner.db, provider: p.id, validate: genericProfile(p.id), keys: p.owner.providerTrust}
+	if p.validate != nil {
+		h.validate, h.keys = p.validate, p.keys
+	}
+	return h
+}
+
+func (p *genericProvider) repositoryPackageIDs() []string {
+	return append([]string(nil), p.repositoryIDs...)
+}
+
+// serves reports whether a package runs on this adapter.
+func servedByGeneric(m packageformat.Manifest) bool {
+	return m.Adapter == packageformat.GenericAdapter && m.Provider != nil
 }
 
 func (p *genericProvider) manifest() (packageformat.Manifest, *packageformat.Package) {
@@ -142,17 +164,28 @@ func (p *genericProvider) lifecycle() *providerLifecycle { return &p.state }
 func (p *genericProvider) StartMetadataProvider(ctx context.Context) error {
 	pack, err := p.host().installed(ctx)
 	if err != nil {
-		log.Printf("Fournisseur %s indisponible : paquet illisible.", p.id)
+		if err != sql.ErrNoRows {
+			log.Printf("Fournisseur %s indisponible : paquet illisible.", p.id)
+		}
 		return nil
+	}
+	if !servedByGeneric(pack.Manifest) {
+		return nil // composed by its approved adapter instead
 	}
 	var enabled bool
 	_ = p.owner.db.QueryRowContext(ctx, `SELECT enabled FROM provider_runtime WHERE id=?`, p.id).Scan(&enabled)
+	// A provider state stored by an approved adapter (TMDB's provider switch)
+	// is kept: a disabled provider stays disabled.
+	active := true
+	if err = p.owner.db.QueryRowContext(ctx, `SELECT enabled FROM provider_states WHERE id=?`, p.id).Scan(&active); err != nil && err != sql.ErrNoRows {
+		return err
+	}
 	p.mu.Lock()
 	p.pack, p.last = &pack, pack.Manifest
 	p.mu.Unlock()
 	p.state.mu.Lock()
 	p.state.moduleUnavailable = false
-	p.state.disabled = !enabled
+	p.state.disabled = !enabled || !active
 	p.state.mu.Unlock()
 	if access := p.ServiceAccess(); access.valid() {
 		return access.load(ctx)
@@ -210,6 +243,10 @@ func (p *genericProvider) setProviderEnabled(ctx context.Context, enabled bool) 
 		return errProviderPackageChanged
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO provider_runtime(id,enabled) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled`, p.id, enabled); err != nil {
+		return errors.New("État du fournisseur non enregistré.")
+	}
+	// One switch here: a provider state kept from an approved adapter follows it.
+	if _, err = tx.ExecContext(ctx, `UPDATE provider_states SET enabled=? WHERE id=?`, enabled, p.id); err != nil {
 		return errors.New("État du fournisseur non enregistré.")
 	}
 	store := registry.SQLStore{DB: tx}
@@ -654,7 +691,7 @@ func (p *genericProvider) parseProviderPackage(raw []byte) (packageformat.Packag
 	return pack, err
 }
 func (p *genericProvider) packageSigner() string {
-	keys := p.owner.providerTrust()
+	keys := p.host().keys()
 	if len(keys) == 0 {
 		return ""
 	}
@@ -688,6 +725,25 @@ func (p *genericProvider) installPackage(ctx context.Context, pack packageformat
 	candidate, enabled, err := p.host().install(ctx, pack, expected, rollback, func(exists bool) bool { return exists && providerEnabled(p) })
 	if err != nil {
 		return err
+	}
+	if !servedByGeneric(pack.Manifest) {
+		// An approved slot's package for its other adapter (TMDB tmdb.v1, for
+		// example a restoration): stored, but not run here. The catalogue
+		// recomposes the slot; until then nothing runs.
+		_ = candidate.Close()
+		p.mu.Lock()
+		if p.engine != nil {
+			_ = p.engine.Close()
+		}
+		p.engine, p.pack, p.handedOver = nil, nil, true
+		p.mu.Unlock()
+		p.state.mu.Lock()
+		p.state.moduleUnavailable = true
+		for _, cancel := range p.state.calls {
+			cancel(errProviderPackageChanged)
+		}
+		p.state.mu.Unlock()
+		return nil
 	}
 	p.mu.Lock()
 	if p.engine != nil {

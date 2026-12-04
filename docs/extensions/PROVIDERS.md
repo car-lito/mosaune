@@ -1,5 +1,44 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Migration officielle de TMDB — 0.0.111
+
+L’emplacement `tmdb` accepte deux sortes de paquets :
+- les versions `tmdb.v1` publiées (0.4.0–0.8.0), exécutées par l’adaptateur TMDB de l’hôte ;
+- les versions `metadata.v1` à partir de 0.9.0, exécutées par l’adaptateur générique.
+
+**Conditions d’acceptation d’une version `metadata.v1`** (toutes requises) :
+- signature par une clé officielle, jamais une clé communautaire ;
+- identité officielle exacte : fournisseur `tmdb`, module `mosaune.tmdb-search` (`ValidateOfficialGeneric`, profil `tmdb.PackageProfile`) ;
+- module appartenant à l’emplacement TMDB (`provider_modules`) ;
+- test de démarrage réussi.
+
+Le préfixe `mosaune.*` reste refusé par le profil communautaire et par la route d’installation des nouveaux fournisseurs. Le nom « mosaune » et le champ éditeur ne prouvent rien.
+
+**Déroulement.** La migration est une mise à jour ordinaire, décidée par l’administrateur. Mosaune ne l’applique jamais d’office et ne réinstalle pas un paquet retiré. Après l’installation, le catalogue remplace l’adaptateur de l’emplacement (`recomposeProvider`). L’ancien adaptateur est arrêté et ses appels en cours sont annulés. Au redémarrage, le paquet installé décide de l’adaptateur.
+
+**Choix conservés.**
+- **Préservés :** activation du module, état du fournisseur (désactivé reste désactivé), réglages et clé (même identité de module), version précédente restaurable.
+- **Interrupteurs :** l’adaptateur générique n’a qu’un interrupteur, qui met à jour les deux états enregistrés.
+- **Réinstallation après retrait :** elle démarre en pause et sans accord.
+
+**Accord réseau.** L’ancien accord couvre `tmdb.api.v1`, dont l’hôte vérifiait chaque requête. `metadata.http.v1` laisse le module choisir ses chemins sur les sources déclarées : c’est un accès plus large. Il n’est donc jamais déduit de l’ancien accord.
+- **Après la migration :** le module attend l’accord de l’administrateur, sans aucun accès réseau avant. L’aperçu l’annonce (`services`, `consentNeeded`).
+- **Après une restauration de 0.8.0 :** l’ancien service attend lui aussi un nouvel accord.
+- **Refus et retrait :** un refus reste un refus. Retirer l’accord pendant un appel l’arrête, sans enregistrer son résultat.
+
+**Fabrication.** `cmd/package-provider` passe par `tmdb.Release`, qui construit le manifeste générique puis vérifie l’archive produite avant de l’écrire (voir `extension-kit/PAQUETS-FOURNISSEURS.md`).
+
+**Preuves.**
+- `server/provider_tmdb_slot_test.go`, avec une clé officielle de test et les archives produites par `tmdb.Release` :
+  - catalogue neuf puis existant ;
+  - aperçu, migration, accord et révocation pendant un appel ;
+  - redémarrage, restauration, choix de version conservé au redémarrage ;
+  - fournisseur désactivé, module en pause, accord refusé, paquet retiré puis réinstallation ;
+  - refus : clé communautaire, autre module officiel, route communautaire, identité `tmdb` prise par un paquet communautaire, échec du test de démarrage, module appartenant à un autre fournisseur, aperçu périmé.
+- `extension-kit/cmd/package-provider` : l’outil réel dans un dossier temporaire.
+
+**Reste :** la signature officielle (propriétaire), une recette dans l’interface, puis le retrait du Go propre à TMDB.
+
 ## Module TMDB porté sur l’adaptateur générique — 0.0.110
 
 Deux déclarations de présentation, qui exigent `minCore` 0.0.110 :

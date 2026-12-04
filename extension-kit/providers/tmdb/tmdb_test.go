@@ -15,6 +15,22 @@ func TestGenericManifest(t *testing.T) {
 	if err := packageformat.ValidateGeneric(m, "0.0.110"); err == nil {
 		t.Fatal("official identity accepted by the community profile")
 	}
+	// The TMDB slot profile accepts exactly the official identity.
+	if err := PackageProfile(m, "0.0.110"); err != nil {
+		t.Fatal("official release refused by the slot profile", err)
+	}
+	for name, change := range map[string]func(*packageformat.Manifest){
+		"other module":   func(m *packageformat.Manifest) { m.Descriptor.ID = "mosaune.autre" },
+		"other provider": func(m *packageformat.Manifest) { m.Provider.ID = "tmdb2" },
+		"community id":   func(m *packageformat.Manifest) { m.Descriptor.ID = "org.exemple.tmdb" },
+	} {
+		c := GenericManifest("0.9.0")
+		c.CodeSHA256 = m.CodeSHA256
+		change(&c)
+		if PackageProfile(c, "0.0.110") == nil {
+			t.Fatal("slot profile accepted:", name)
+		}
+	}
 	m.Provider.ID, m.Descriptor.ID = "tmdb-essai", "org.essai.tmdb"
 	if err := packageformat.ValidateGeneric(m, "0.0.110"); err != nil {
 		t.Fatal(err)
