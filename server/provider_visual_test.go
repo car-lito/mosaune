@@ -13,6 +13,7 @@ import (
 	visual "mosaune/extensionkit/capabilities/visual/v1"
 	f "mosaune/extensionkit/packageformat"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -110,6 +111,22 @@ func (s *visualSource) release() {
 	}
 }
 
+// waitVisual bounds a wait in these tests: a stuck workflow fails the test
+// with a goroutine trace instead of blocking the whole run.
+func waitVisual(t *testing.T, name string, run func() error) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(time.Minute):
+		buf := make([]byte, 1<<20)
+		t.Fatalf("%s: workflow not stopped after one minute\n%s", name, buf[:runtime.Stack(buf, true)])
+		return nil
+	}
+}
+
 func withVisuals(t *testing.T, release string) f.Manifest {
 	t.Helper()
 	m := exampleManifest(t, release)
@@ -200,14 +217,22 @@ func TestVisualWorkflow(t *testing.T) {
 	if _, _, err = p.VisualImage(ctx, "visual:lourd/x"); !errors.Is(err, errVisualTooLarge) || source.count("/lourd") != 3 {
 		t.Fatal("bytes", err, source.count("/lourd"))
 	}
-	genericVisualTimeout = 300 * time.Millisecond
-	started := source.blockNext()
-	_, _, err = p.VisualImage(ctx, "visual:portrait/p-9")
-	genericVisualTimeout = 20 * time.Second
-	<-started
-	source.release()
-	if !errors.Is(err, errVisualTooLong) {
-		t.Fatal("duration", err)
+	// The deadline may expire during the module's step or during the blocked
+	// request, depending on the machine's speed: both must stop the workflow.
+	// Never wait for the request itself (CI cancelled on Windows, 0.0.116).
+	// 1 ms expires during the module's first step, before any request.
+	for _, limit := range []time.Duration{time.Millisecond, 300 * time.Millisecond} {
+		genericVisualTimeout = limit
+		source.blockNext()
+		err = waitVisual(t, "duration", func() error {
+			_, _, e := p.VisualImage(ctx, "visual:portrait/p-9")
+			return e
+		})
+		genericVisualTimeout = 20 * time.Second
+		source.release()
+		if !errors.Is(err, errVisualTooLong) {
+			t.Fatal("duration", limit, err)
+		}
 	}
 	// Invalid or undeclared references.
 	for _, ref := range []string{"visual:../x", "visual:", "visual:a//b", "visual:a b"} {
@@ -229,9 +254,17 @@ func TestVisualWorkflow(t *testing.T) {
 			_, _, e := p.VisualImage(ctx, "visual:portrait/p-9")
 			done <- e
 		}()
-		<-started
+		select {
+		case <-started:
+		case e := <-done:
+			source.release()
+			t.Fatal(name, "ended before its request", e)
+		case <-time.After(time.Minute):
+			source.release()
+			t.Fatal(name, "request never reached")
+		}
 		change()
-		e := <-done
+		e := waitVisual(t, name, func() error { return <-done })
 		source.release()
 		if !errors.Is(e, want) {
 			t.Fatal(name, e)
