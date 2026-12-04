@@ -6,12 +6,16 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"io"
 	"mosaune/extensionkit/authorization"
+	"mosaune/extensionkit/configuration"
 	f "mosaune/extensionkit/packageformat"
 	bundled "mosaune/extensionkit/providers/tmdb"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -407,6 +411,151 @@ func TestTMDBMigrationRefusals(t *testing.T) {
 	}
 	unchanged("stale checksum")
 	_ = ctx
+}
+
+// heldBody holds a request after its route resolved what it resolves before
+// reading the body, until released (review of 0.0.111, #9).
+type heldBody struct {
+	io.Reader
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *heldBody) Read(p []byte) (int, error) {
+	b.once.Do(func() { close(b.entered); <-b.release })
+	return b.Reader.Read(p)
+}
+func (b *heldBody) Close() error { return nil }
+
+// duringChange sends a request whose body is held while change() replaces
+// the slot's adapter, then lets it finish.
+func duringChange(t *testing.T, h http.Handler, token, method, path, body string, change func()) *httptest.ResponseRecorder {
+	t.Helper()
+	b := &heldBody{Reader: strings.NewReader(body), entered: make(chan struct{}), release: make(chan struct{})}
+	req := httptest.NewRequest(method, "http://127.0.0.1"+path, b)
+	req.Header.Set("X-Mosaune-Token", token)
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { h.ServeHTTP(w, req); close(done) }()
+	select {
+	case <-b.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not reach its body")
+	}
+	change()
+	close(b.release)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("request stuck")
+	}
+	return w
+}
+
+// #9: a pause, a module switch or a consent change that started before an
+// adapter change applies to the current adapter, or is refused as stale;
+// never a success on the replaced one. Both directions, and after restart.
+func TestTMDBMutationsAcrossAdapterChange(t *testing.T) {
+	key := officialTestKey(t)
+	next := tmdbRelease(t, key, "0.9.0")
+	c, dir := testCatalog(t)
+	h, token := handlerFor(t, c, "video")
+	old := installedTMDB(t, c)
+	migrate := func() {
+		if w := uploadArchive(t, h, token, "/api/v1/provider-packages/tmdb/install", next.Archive, next.Checksum, old.Checksum); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	restore := func() {
+		if w := call(t, h, "POST", "/api/v1/provider-packages/tmdb/rollback", token, map[string]string{"checksum": next.Checksum, "previousChecksum": old.Checksum}); w.Code != 204 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	// Truthful answer: success means the current adapter has the choice.
+	consistent := func(name string, w *httptest.ResponseRecorder, applied func() bool) {
+		t.Helper()
+		if w.Code >= 200 && w.Code < 300 && !applied() {
+			t.Fatalf("%s acknowledged (%d %s) but not applied to the current adapter", name, w.Code, w.Body.String())
+		}
+		if w.Code >= 300 && w.Code != 404 && w.Code != 409 {
+			t.Fatalf("%s: unexpected answer %d %s", name, w.Code, w.Body.String())
+		}
+	}
+
+	// Review reproduction: pause held across the migration.
+	w := duringChange(t, h, token, "PUT", "/api/v1/metadata/providers/tmdb/state", `{"enabled":false}`, migrate)
+	consistent("pause across migration", w, func() bool { return !providerEnabled(tmdbSlot(t, c)) })
+	if w.Code != 200 {
+		t.Fatal("pause not applied to the current adapter", w.Code, w.Body.String())
+	}
+	// Activation held across the restoration (generic towards TMDB adapter).
+	w = duringChange(t, h, token, "PUT", "/api/v1/metadata/providers/tmdb/state", `{"enabled":true}`, restore)
+	consistent("activation across restoration", w, func() bool { return providerEnabled(tmdbSlot(t, c)) })
+	if _, ok := tmdbSlot(t, c).(*tmdbProvider); !ok || w.Code != 200 {
+		t.Fatal("activation lost after restoration", w.Code)
+	}
+	// Module switch (TMDB adapter only) held across a migration: it reaches
+	// the generic adapter, which has no such switch, and is refused.
+	w = duringChange(t, h, token, "PUT", "/api/v1/metadata/providers/tmdb/runtime", `{"enabled":false}`, migrate)
+	if _, ok := tmdbSlot(t, c).(*genericProvider); w.Code != 404 || !ok {
+		t.Fatal("module switch across migration not refused", w.Code, w.Body.String())
+	}
+	// Consent held across the restoration: the stored owner is the same, the
+	// patch names the generic service, which the restored release does not
+	// request: refused, and the current adapter is unchanged.
+	generic := tmdbSlot(t, c).(*genericProvider)
+	grantAccess(t, generic, true)
+	state := mustRead(t, generic.ServiceAccess())
+	body, _ := json.Marshal(authorization.Patch{Revision: &state.Revision, Granted: nil})
+	w = duringChange(t, h, token, "PUT", "/api/v1/extensions/"+bundled.ModuleID+"/authorizations", string(body), restore)
+	back := tmdbSlot(t, c).(*tmdbProvider)
+	consistent("consent across restoration", w, func() bool { return back.lifecycle().accessDenied })
+	// And towards the generic adapter: a withdrawal held across a migration
+	// is applied to the current adapter, or refused as stale.
+	grantTMDBAccess(t, back)
+	state = mustRead(t, back.ServiceAccess())
+	body, _ = json.Marshal(authorization.Patch{Revision: &state.Revision, Granted: nil})
+	w = duringChange(t, h, token, "PUT", "/api/v1/extensions/"+bundled.ModuleID+"/authorizations", string(body), migrate)
+	current := tmdbSlot(t, c).(*genericProvider)
+	consistent("withdrawal across migration", w, func() bool { return !providerAvailable(current) })
+
+	// Defence in depth: a replaced adapter refuses every mutation, whatever
+	// path still holds it.
+	ctx := context.Background()
+	if err := back.setProviderEnabled(ctx, false); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("state change on a replaced adapter", err)
+	}
+	if err := back.setExtension(ctx, false); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("module switch on a replaced adapter", err)
+	}
+	if err := back.ServiceAccess().apply(ctx, authorization.Patch{Revision: &state.Revision}); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("consent change on a replaced adapter", err)
+	}
+	if err := generic.setProviderEnabled(ctx, false); !errors.Is(err, errProviderReplaced) {
+		t.Fatal("state change on a replaced generic adapter", err)
+	}
+	// Settings: a binding read before the change is refused as stale.
+	binding, ok := c.configurationFor(bundled.ModuleID)
+	if !ok {
+		t.Fatal("settings binding missing")
+	}
+	restore()
+	if err := binding.write(ctx, configuration.Patch{}); !errors.Is(err, configuration.ErrConflict) {
+		t.Fatal("stale settings write accepted", err)
+	}
+
+	// The stored state is the one the current adapter shows, after restart.
+	want := providerEnabled(tmdbSlot(t, c))
+	c.close()
+	reopened, err := openCatalog(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.close()
+	if providerEnabled(tmdbSlot(t, reopened)) != want {
+		t.Fatal("state after restart differs from the acknowledged one")
+	}
 }
 
 func mustRead(t *testing.T, a providerServiceAccess) authorization.State {

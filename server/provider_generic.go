@@ -219,6 +219,12 @@ func (p *genericProvider) closeEngine() {
 func (p *genericProvider) setProviderEnabled(ctx context.Context, enabled bool) error {
 	p.state.changes.Lock()
 	defer p.state.changes.Unlock()
+	p.state.mu.Lock()
+	closed := p.state.closed
+	p.state.mu.Unlock()
+	if closed { // replaced adapter, even without a package left to write for
+		return errProviderReplaced
+	}
 	_, pack := p.manifest()
 	if pack == nil {
 		if enabled {
@@ -233,6 +239,9 @@ func (p *genericProvider) setProviderEnabled(ctx context.Context, enabled bool) 
 	// may commit between the paused state being stored and applied.
 	p.state.mu.Lock()
 	defer p.state.mu.Unlock()
+	if p.state.closed { // replaced adapter: the write would miss the current one
+		return errProviderReplaced
+	}
 	tx, err := p.owner.db.BeginTx(ctx, nil)
 	if err != nil {
 		return errors.New("État du fournisseur non enregistré.")

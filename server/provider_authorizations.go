@@ -107,6 +107,9 @@ func (a providerServiceAccess) apply(ctx context.Context, patch authorization.Pa
 	defer a.lifecycle.changes.Unlock()
 	a.lifecycle.mu.Lock()
 	defer a.lifecycle.mu.Unlock()
+	if a.lifecycle.closed { // replaced adapter: same owner, but its memory is gone
+		return errProviderReplaced
+	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

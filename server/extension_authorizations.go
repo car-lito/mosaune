@@ -29,17 +29,21 @@ func (c *catalog) extensionAuthorizationRoutes(mux *secureMux) {
 		sendJSON(w, 200, state)
 	})
 	mux.HandleFunc("PUT /api/v1/extensions/{id}/authorizations", func(w http.ResponseWriter, r *http.Request) {
-		access, ok := provider(w, r)
-		if !ok {
-			return
-		}
 		var patch authorization.Patch
 		if !readJSON(w, r, &patch) {
 			return
 		}
+		// Resolved after reading the request, under the lock of package
+		// changes and recomposition: consent applies to the current adapter (#9).
+		c.extensionMu.Lock()
+		defer c.extensionMu.Unlock()
+		access, ok := provider(w, r)
+		if !ok {
+			return
+		}
 		if err := access.apply(r.Context(), patch); err != nil {
 			switch {
-			case errors.Is(err, authorization.ErrConflict):
+			case errors.Is(err, authorization.ErrConflict), errors.Is(err, errProviderReplaced):
 				problem(w, 409, err.Error())
 			case errors.Is(err, authorization.ErrInvalid):
 				problem(w, 400, err.Error())

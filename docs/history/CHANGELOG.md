@@ -1,3 +1,15 @@
+## 0.0.112 — commandes concurrentes à un changement d’adaptateur (E3, lot 2b)
+
+Correction de la 0.0.111 demandée par la revue (Refs #9, Refs #3).
+- **Problème.** Une pause commencée avant une migration de TMDB pouvait se terminer sur l’ancien adaptateur, déjà remplacé. Elle répondait « désactivé » alors que l’adaptateur en service restait actif.
+- **Routes.** Les routes de l’état du fournisseur, de l’interrupteur du module et des accords réseau lisent d’abord la demande. Elles désignent ensuite le fournisseur sous le verrou que tiennent les installations, restaurations, retraits et recompositions. La commande s’applique donc à l’adaptateur en service.
+- **Recomposition.** L’ancien adaptateur est arrêté avant que le nouveau ne charge l’état enregistré. Une écriture terminée avant l’arrêt est donc vue par le nouvel adaptateur.
+- **Défense supplémentaire.** Un adaptateur remplacé refuse toute commande (409 : « adaptateur remplacé, rien n’a été modifié »). Le contrôle se fait dans la même section critique que l’écriture, et aussi quand il n’a plus de paquet.
+- **Réglages du module.** Ils n’étaient pas concernés : une écriture préparée avant le changement est refusée, car l’empreinte du paquet est revérifiée dans la transaction.
+- **Tests.**
+  - La reproduction de la revue passe ; elle a été exécutée depuis un fichier temporaire.
+  - Un nouveau test couvre les deux sens (migration et restauration) pour l’état, l’interrupteur du module et les accords. Il vérifie aussi le refus par un adaptateur remplacé, le refus d’un réglage périmé et la cohérence après redémarrage.
+
 ## 0.0.111 — migration officielle contrôlée de TMDB (E3, lot 2b, étape 3)
 
 Troisième étape de la migration de TMDB (Refs #3), préparée avec une clé officielle de test.

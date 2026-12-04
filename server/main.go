@@ -24,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.111"
+const version = "0.0.112"
 
 type module struct {
 	ID    string   `json:"id"`

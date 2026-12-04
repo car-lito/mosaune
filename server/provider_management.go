@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 )
 
@@ -45,11 +46,6 @@ func (c *catalog) providerManagementRoutes(mux *secureMux) {
 	mux.HandleFunc("PUT /api/v1/metadata/providers/{provider}/runtime", c.changeProviderRuntime)
 }
 func (c *catalog) changeProviderRuntime(w http.ResponseWriter, r *http.Request) {
-	p, ok := c.provider(r.PathValue("provider")).(providerRuntimeManager)
-	if !ok {
-		problem(w, 404, "Ce fournisseur ne propose pas ce réglage de module.")
-		return
-	}
 	var input struct {
 		Enabled *bool `json:"enabled"`
 	}
@@ -60,8 +56,20 @@ func (c *catalog) changeProviderRuntime(w http.ResponseWriter, r *http.Request) 
 		problem(w, 400, "État requis.")
 		return
 	}
+	// Resolved under the lock of package changes and recomposition (#9).
+	c.extensionMu.Lock()
+	defer c.extensionMu.Unlock()
+	p, ok := c.provider(r.PathValue("provider")).(providerRuntimeManager)
+	if !ok {
+		problem(w, 404, "Ce fournisseur ne propose pas ce réglage de module.")
+		return
+	}
 	if err := p.setProviderRuntime(r.Context(), *input.Enabled); err != nil {
-		problem(w, 400, err.Error())
+		status := 400
+		if errors.Is(err, errProviderReplaced) {
+			status = 409
+		}
+		problem(w, status, err.Error())
 		return
 	}
 	sendJSON(w, 200, p.providerRuntime())

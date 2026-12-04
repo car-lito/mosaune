@@ -143,6 +143,10 @@ func (p *tmdbProvider) setProviderEnabled(ctx context.Context, enabled bool) err
 	p.state.changes.Lock()
 	defer p.state.changes.Unlock()
 	p.state.mu.Lock()
+	if p.state.closed { // replaced adapter: the write would miss the current one
+		p.state.mu.Unlock()
+		return errProviderReplaced
+	}
 	if p.db != nil {
 		if _, err := p.db.ExecContext(ctx, `INSERT INTO provider_states(id,enabled) VALUES('tmdb',?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled`, enabled); err != nil {
 			p.state.mu.Unlock()
@@ -180,11 +184,6 @@ func migrateProviderStates(db *sql.DB) error {
 }
 func providerStateRoutes(mux *secureMux, c *catalog) {
 	mux.HandleFunc("PUT /api/v1/metadata/providers/{provider}/state", func(w http.ResponseWriter, r *http.Request) {
-		p, ok := c.provider(r.PathValue("provider")).(providerStateManager)
-		if !ok {
-			problem(w, 404, "Ce fournisseur ne propose pas encore ce réglage.")
-			return
-		}
 		var input struct {
 			Enabled *bool `json:"enabled"`
 		}
@@ -195,8 +194,22 @@ func providerStateRoutes(mux *secureMux, c *catalog) {
 			problem(w, 400, "État requis.")
 			return
 		}
+		// Resolved after reading the request, under the lock held by package
+		// changes and adapter recomposition: the adapter changed is the
+		// current one (#9).
+		c.extensionMu.Lock()
+		defer c.extensionMu.Unlock()
+		p, ok := c.provider(r.PathValue("provider")).(providerStateManager)
+		if !ok {
+			problem(w, 404, "Ce fournisseur ne propose pas encore ce réglage.")
+			return
+		}
 		if err := p.setProviderEnabled(r.Context(), *input.Enabled); err != nil {
-			problem(w, 500, err.Error())
+			status := 500
+			if errors.Is(err, errProviderReplaced) {
+				status = 409
+			}
+			problem(w, status, err.Error())
 			return
 		}
 		sendJSON(w, 200, map[string]bool{"enabled": providerEnabled(p)})

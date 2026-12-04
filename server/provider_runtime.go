@@ -39,11 +39,16 @@ func (c *catalog) officialKeys() []trustedKey {
 	return officialProviderKeys()
 }
 
+var errProviderReplaced = errors.New("L’adaptateur de ce fournisseur a été remplacé pendant la demande (mise à jour ou restauration de son paquet). Actualisez puis recommencez ; rien n’a été modifié.")
+
 // recomposeProvider replaces the adapter of an approved slot when its
 // installed package now needs the other adapter. The caller holds
-// extensionMu. The new adapter starts from the stored choices (activation,
-// provider state, consent, settings); then the replaced adapter is stopped:
-// its calls are cancelled and none can commit a result afterwards.
+// extensionMu. The replaced adapter (already unavailable after the package
+// change) is stopped first: its calls are cancelled, and its mutations
+// (provider state, module switch, consent) are refused once stopped, inside
+// the same critical section as their write; a mutation that committed before
+// is finished when Close returns. Only then does the new adapter load the
+// stored choices, so it never starts from a state about to change.
 func (c *catalog) recomposeProvider(ctx context.Context, id string) error {
 	var factory *metadataProviderFactory
 	for i := range c.providerFactories {
@@ -54,6 +59,9 @@ func (c *catalog) recomposeProvider(ctx context.Context, id string) error {
 	current := c.provider(id)
 	if factory == nil || factory.Serves == nil || current == nil || factory.Serves(c, current) {
 		return nil
+	}
+	if p, ok := current.(interface{ CloseMetadataProvider() error }); ok {
+		_ = p.CloseMetadataProvider()
 	}
 	next, err := factory.Create(c)
 	if err == nil && (nilProvider(next) || next.Info().ID != id) {
@@ -67,9 +75,6 @@ func (c *catalog) recomposeProvider(ctx context.Context, id string) error {
 			_ = next.CloseMetadataProvider()
 		}
 		return fmt.Errorf("Le fournisseur %s doit être relancé : redémarrez Mosaune. %w", id, err)
-	}
-	if p, ok := current.(interface{ CloseMetadataProvider() error }); ok {
-		_ = p.CloseMetadataProvider()
 	}
 	c.providersMu.Lock()
 	defer c.providersMu.Unlock()

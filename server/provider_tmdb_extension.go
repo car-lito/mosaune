@@ -53,6 +53,14 @@ func (p *tmdbProvider) extensionStatus() map[string]bool {
 func (p *tmdbProvider) setExtension(ctx context.Context, enabled bool) error {
 	p.extension.mu.Lock()
 	defer p.extension.mu.Unlock()
+	// Close stops the lifecycle, then waits for extension.mu: a switch is
+	// either refused here or committed before a replacing adapter loads it.
+	p.state.mu.Lock()
+	closed := p.state.closed
+	p.state.mu.Unlock()
+	if closed {
+		return errProviderReplaced
+	}
 	if enabled && !p.extension.installed {
 		return errors.New("Le paquet TMDB est absent. Réinstallez-le depuis le catalogue des extensions.")
 	}
