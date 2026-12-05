@@ -1,8 +1,10 @@
-// package-provider builds and signs a TMDB provider package from the compiled
-// module of extension-kit/providers/tmdb/source. Since 0.9.0 that source runs
-// on the generic adapter (metadata.v1): the manifest is tmdb.GenericManifest,
-// and the archive actually produced is read back and started before it is
-// written. Published archives are never overwritten.
+// package-provider builds and signs the package of an official provider slot
+// from its compiled module: TMDB (extension-kit/providers/tmdb/source, 0.9.0
+// or later) or MusicBrainz (extension-kit/providers/musicbrainz/source, 1.0.0
+// or later). Both run on the generic adapter (metadata.v1): the manifest is
+// the provider's GenericManifest, and the archive actually produced is read
+// back and started before it is written. Published archives are never
+// overwritten.
 package main
 
 import (
@@ -13,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mosaune/extensionkit/providers/musicbrainz"
 	"mosaune/extensionkit/providers/tmdb"
 	"os"
 	"strings"
@@ -33,7 +36,8 @@ func run(args []string, out io.Writer) error {
 	create := flags.Bool("create-key", false, "create a new key only if absent")
 	target := flags.String("out", "", "package path (must not exist)")
 	codePath := flags.String("code", "", "Wasm program path")
-	release := flags.String("version", "", "provider version (0.9.0 or later)")
+	release := flags.String("version", "", "provider version (TMDB 0.9.0, MusicBrainz 1.0.0 or later)")
+	provider := flags.String("provider", tmdb.ProviderID, "official slot: tmdb or musicbrainz")
 	// Options of the tmdb.v1 releases (0.4.0–0.8.0), kept only to refuse them.
 	surface := flags.String("discovery", "", "")
 	withTransport := flags.Bool("transport", false, "")
@@ -43,6 +47,11 @@ func run(args []string, out io.Writer) error {
 	}
 	if *surface != "" || *withTransport || *withIdentifiers {
 		return errors.New("Les options -discovery, -transport et -identifiers fabriquaient des paquets tmdb.v1 ; la source actuelle sert l’adaptateur générique et déclare tout dans son manifeste.")
+	}
+	releases := map[string]func(string, []byte, ed25519.PrivateKey) ([]byte, error){tmdb.ProviderID: tmdb.Release, musicbrainz.ProviderID: musicbrainz.Release}
+	build, ok := releases[*provider]
+	if !ok {
+		return errors.New("Fournisseur officiel inconnu : tmdb ou musicbrainz.")
 	}
 	if *keyPath == "" || *public == "" {
 		return errors.New("key and public paths required")
@@ -78,7 +87,7 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	data, err := tmdb.Release(*release, code, key)
+	data, err := build(*release, code, key)
 	if err != nil {
 		return err
 	}

@@ -1,3 +1,17 @@
+## 0.0.122 — préparation de la migration officielle de MusicBrainz (E3, lot 2c)
+
+Troisième étape du lot 2c (Refs #3), préparée avec une clé officielle de test.
+- **Fabrication.** `musicbrainz.Release` et l’option `-provider musicbrainz` de `cmd/package-provider` produisent le paquet signé (1.0.0 proposée), relu et démarré avant écriture. Le contrôle est partagé avec TMDB (`providers/official`). Le manifeste demande Mosaune 0.0.122.
+- **Emplacement MusicBrainz.** L’adaptateur intégré accepte le paquet officiel d’identité exacte comme mise à jour explicite. Le fournisseur passe alors sur l’adaptateur générique, qui reste en place après un retrait ou un redémarrage.
+- **Choix conservés.**
+  - Composant `music-results` de remplacement : migration refusée, aussi au moment de l’écriture.
+  - Composant en pause ou retiré : module en pause.
+  - Accord réseau : jamais déduit ; l’aperçu l’annonce.
+  - Retrait : plus aucune consultation. Réinstallation : en pause, sans accord.
+- **Interface.** Le panneau du paquet indique un adaptateur intégré au lieu de « non installé ».
+- **Documentation.** Deux caractères de contrôle retirés de PROVIDERS (« archive.org », « bbc.co.uk »).
+- **Tests.** Migration, accord, redémarrage, retrait, réinstallation ; composant de remplacement, en pause ou retiré ; mode de secours ; paquets refusés (clé non officielle, identité d’essai, paquet TMDB, route des nouveaux fournisseurs) ; outil réel dans un dossier temporaire.
+- **Non inclus :** signature officielle (propriétaire), essai dans l’interface, retrait du Go propre à MusicBrainz.
 ## 0.0.121 — suffixes publics refusés comme portée de redirection (E3, lot 2c)
 
 Revue de la 0.0.120 (Refs #15, #3).

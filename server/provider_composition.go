@@ -57,9 +57,18 @@ func suppliedMetadataProviders() []metadataProviderFactory {
 			return !generic // the TMDB adapter reads its package at each start
 		}},
 		{ID: "musicbrainz", Create: func(c *catalog) (metadataProviderRuntime, error) {
+			if _, generic := musicBrainzSlot(c); generic {
+				return newMusicBrainzGeneric(c), nil
+			}
 			p := newMusicBrainzProvider(c.db)
-			p.owner = c
+			p.owner, p.keys = c, c.officialKeys
 			return p, nil
+		}, Serves: func(c *catalog, p MetadataProvider) bool {
+			stored, generic := musicBrainzSlot(c)
+			if g, ok := p.(*genericProvider); ok {
+				return generic && g.loadedChecksum() == stored
+			}
+			return !generic // never back to the built-in adapter once migrated
 		}},
 	}
 }

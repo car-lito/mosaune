@@ -21,6 +21,8 @@ type musicBrainzProvider struct {
 	client      *http.Client
 	base        string
 	rate        providerRateGate
+	keys        func() []trustedKey // official keys of the slot's package
+	slot        musicBrainzSlotState
 }
 
 var mbID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

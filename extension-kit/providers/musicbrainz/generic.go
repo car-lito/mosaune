@@ -12,8 +12,9 @@ import (
 	"mosaune/extensionkit/transport"
 )
 
-// Identity proposed for the official slot; the controlled migration (lot 2c,
-// step 3) decides it. Tests install the package under an isolated identity.
+// Official identity of the MusicBrainz slot (lot 2c, step 3). Signature
+// (official keys) and module ownership (provider_modules) are checked by the
+// host, not by these names.
 const (
 	ProviderID = "musicbrainz"
 	ModuleID   = "mosaune.musicbrainz-provider"
@@ -49,7 +50,7 @@ func GenericManifest(release string) packageformat.Manifest {
 	profile := GenericTransport()
 	surface := DiscoverySurface()
 	return packageformat.Manifest{
-		Schema: 1, Name: "MusicBrainz", Publisher: "Mosaune", MinCore: "0.0.120", Adapter: packageformat.GenericAdapter,
+		Schema: 1, Name: "MusicBrainz", Publisher: "Mosaune", MinCore: "0.0.122", Adapter: packageformat.GenericAdapter,
 		Description: "Albums, éditions avec pistes, artistes, pochettes Cover Art Archive et portraits Wikimedia Commons. Programme indépendant du serveur Mosaune.",
 		Provider: &packageformat.ProviderDeclaration{
 			ID: ProviderID, Kinds: []string{"music"}, Website: "https://musicbrainz.org",

@@ -61,7 +61,9 @@ func TestProviderManagementContractsAndPermissions(t *testing.T) {
 	if !tmdb.Packages || !tmdb.Activation || !tmdb.RuntimeControl || tmdb.ConfigurationOwner != tmdbConfigurationOwner {
 		t.Fatal(tmdb)
 	}
-	if music.Packages || music.Activation || music.RuntimeControl || music.ConfigurationOwner != "" {
+	// MusicBrainz's slot accepts its official package (0.0.122), but its
+	// built-in adapter has no activation, module switch or form of its own.
+	if !music.Packages || music.Activation || music.RuntimeControl || music.ConfigurationOwner != "" {
 		t.Fatal("invented controls", music)
 	}
 	if other.Packages || !other.Activation || !other.RuntimeControl || other.ConfigurationOwner != "fixture.settings" {

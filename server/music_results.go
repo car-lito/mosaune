@@ -147,6 +147,10 @@ func (p *musicBrainzProvider) openMusicResults(ctx context.Context) (context.Con
 	if v, ok := ctx.Value(musicResultsKey{}).(*musicResultsReader); ok && v.owner == p {
 		return ctx, func() {}, ctx.Err()
 	}
+	// Once its package is installed, the built-in adapter serves nothing more.
+	if p.stopped() {
+		return ctx, func() {}, errProviderReplaced
+	}
 	select {
 	case p.resultsGate <- struct{}{}:
 	case <-ctx.Done():

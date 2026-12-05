@@ -41,6 +41,10 @@ type providerPackageHost struct {
 	provider string
 	validate packageformat.Validator
 	keys     func() []trustedKey
+	// guard, when set, checks the slot's own preconditions inside the write
+	// transaction, after the expected state, and may only narrow activation
+	// (enabled in, enabled out). A failure writes nothing.
+	guard func(ctx context.Context, tx *sql.Tx, enabled bool) (bool, error)
 }
 
 func (h providerPackageHost) trusted() []ed25519.PublicKey {
@@ -393,6 +397,13 @@ func (h providerPackageHost) install(ctx context.Context, pack packageformat.Pac
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err == nil {
 		defer tx.Rollback()
+		if h.guard != nil {
+			var allowed bool
+			allowed, err = h.guard(ctx, tx, enabled)
+			enabled = enabled && allowed
+		}
+	}
+	if err == nil {
 		err = h.commit(ctx, tx, pack, current, enabled, rollback)
 	}
 	if err == nil {

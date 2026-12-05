@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"mosaune/extensionkit/packageformat"
+	"strings"
 	"testing"
 )
 
@@ -80,7 +81,7 @@ func TestProviderPackageContractRoutesAndIsolation(t *testing.T) {
 	c.providers = append(c.providers, first, second)
 	list := admin.request("GET", "/api/v1/provider-packages", nil)
 	var managers []map[string]string
-	if list.Code != 200 || json.Unmarshal(list.Body.Bytes(), &managers) != nil || len(managers) != 3 || managers[0]["id"] != "tmdb" || managers[1]["id"] != "external" || managers[2]["id"] != "other" {
+	if list.Code != 200 || json.Unmarshal(list.Body.Bytes(), &managers) != nil || len(managers) != 4 || managers[0]["id"] != "tmdb" || managers[1]["id"] != "musicbrainz" || managers[2]["id"] != "external" || managers[3]["id"] != "other" {
 		t.Fatal("package contracts not discoverable", list.Body.String())
 	}
 	tmdbBefore, err := c.provider("tmdb").(*tmdbProvider).installedPackage(context.Background())
@@ -156,13 +157,19 @@ func TestProviderPackageContractRoutesAndIsolation(t *testing.T) {
 	if calls != first.reads || changes != first.mutations {
 		t.Fatal("unauthorized request reached adapter")
 	}
-	for _, id := range []string{"missing", "musicbrainz"} {
-		if w := admin.request("GET", "/api/v1/provider-packages/"+id, nil); w.Code != 404 {
-			t.Fatal(id, w.Code)
-		}
-		if w := providerUpload(admin, id+"/install", b.Archive, b.Checksum, ""); w.Code != 404 {
-			t.Fatal(id, w.Code)
-		}
+	if w := admin.request("GET", "/api/v1/provider-packages/missing", nil); w.Code != 404 {
+		t.Fatal("missing", w.Code)
+	}
+	if w := providerUpload(admin, "missing/install", b.Archive, b.Checksum, ""); w.Code != 404 {
+		t.Fatal("missing", w.Code)
+	}
+	// MusicBrainz's slot (0.0.122) reports its built-in adapter and refuses an
+	// archive that is not its official package.
+	if w := admin.request("GET", "/api/v1/provider-packages/musicbrainz", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"builtin":true`) {
+		t.Fatal("musicbrainz state", w.Code, w.Body.String())
+	}
+	if w := providerUpload(admin, "musicbrainz/install", b.Archive, b.Checksum, ""); w.Code != 400 {
+		t.Fatal("musicbrainz", w.Code)
 	}
 	if w := admin.request("DELETE", "/api/v1/provider-packages/external", map[string]string{"checksum": b.Checksum}); w.Code != 409 {
 		t.Fatal("stale removal accepted")

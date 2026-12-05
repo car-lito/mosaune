@@ -61,9 +61,10 @@ try {
     // TMDB module ported to the generic adapter: under an isolated test identity,
     // and as releases 0.9.0–0.9.2 for the packaging and migration tests.
     for (const [name, flags] of [['essai', '-X main.providerID=tmdb-essai'], ['0.9.0', '-X main.buildVersion=0.9.0'], ['0.9.1', '-X main.buildVersion=0.9.1'], ['0.9.2', '-X main.buildVersion=0.9.2']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `providers/tmdb/module-${name}.wasm`, './providers/tmdb/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
-    // MusicBrainz module ported to the generic adapter (E3 lot 2c), under an
-    // isolated test identity for the comparison with the current adapter.
-    run(go, ['build', '-trimpath', '-buildvcs=false', '-ldflags=-s -w -X main.providerID=musicbrainz-essai', '-o', 'providers/musicbrainz/module-essai.wasm', './providers/musicbrainz/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
+    // MusicBrainz module ported to the generic adapter (E3 lot 2c): under an
+    // isolated test identity for the comparison with the current adapter, and
+    // under the official identity (1.0.0) for the migration tests.
+    for (const [name, flags] of [['essai', '-X main.providerID=musicbrainz-essai'], ['1.0.0', '-X main.buildVersion=1.0.0']]) run(go, ['build', '-trimpath', '-buildvcs=false', `-ldflags=-s -w ${flags}`, '-o', `providers/musicbrainz/module-${name}.wasm`, './providers/musicbrainz/source'], kit, { GOOS: 'wasip1', GOARCH: 'wasm' });
     run(process.execPath, ['node_modules/svelte-check/bin/svelte-check', '--tsconfig', './tsconfig.json']);
     const tests = readdirSync(join(root, 'web/src')).filter(name => name.endsWith('.test.mjs')).sort().map(name => `web/src/${name}`);
     run(process.execPath, ['--test', ...tests]);

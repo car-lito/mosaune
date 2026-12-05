@@ -29,6 +29,10 @@ type providerPackageState struct {
 	PreviousVersion     string                 `json:"previousVersion"`
 	PreviousChecksum    string                 `json:"previousChecksum"`
 	Runtime             map[string]bool        `json:"runtime"`
+	// Builtin: the provider is served by an adapter built into Mosaune, which
+	// a signed package of this slot may replace (MusicBrainz before its
+	// migration). No package is installed.
+	Builtin bool `json:"builtin,omitempty"`
 }
 
 type providerRegistration struct {

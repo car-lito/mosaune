@@ -1,5 +1,18 @@
 Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles communes de contrat HTTP, secrets et formulaires](../development/CONTRIBUTING.md#contrats-http-secrets-et-formulaires). Elles couvrent notamment la normalisation déclarée des clés, l’écriture dans le champ validé, les révisions et l’actualisation sans perte de saisie. Les chapitres versionnés ci-dessous décrivent l’évolution des capacités ; les règles communes restent applicables aux futures extensions.
 
+## Migration officielle de MusicBrainz — 0.0.122 (préparation)
+
+Étape 3 du lot 2c (#3), préparée avec une clé officielle de test. La signature officielle reste une étape distincte, faite par le propriétaire.
+- **Paquet.** `musicbrainz.Release` fabrique le paquet `metadata.v1` (première version proposée : 1.0.0, `minCore` 0.0.122) : manifeste réel, relecture signée et test de démarrage avant écriture. L’outil `cmd/package-provider` le produit avec `-provider musicbrainz` ; TMDB reste la valeur par défaut. Le contrôle commun est dans `providers/official`.
+- **Emplacement.** Avant la migration, MusicBrainz n’a pas de paquet : l’adaptateur intégré le sert avec le composant `music-results` choisi dans Musique. Son panneau l’indique (`builtin` dans l’état du paquet). L’emplacement accepte seulement un paquet signé par une clé officielle, d’identité exacte (`musicbrainz`, `mosaune.musicbrainz-provider`).
+- **Migration.** C’est une installation explicite par la route du fournisseur, jamais automatique. Ensuite, l’adaptateur générique sert l’emplacement et l’adaptateur intégré refuse toute nouvelle demande.
+- **Choix conservés.**
+  - Un composant `music-results` de remplacement n’est jamais contourné : le paquet est refusé tant qu’il est choisi. Le contrôle est fait à la lecture du paquet, puis de nouveau dans la transaction d’écriture.
+  - Le module démarre actif seulement si le composant fourni est choisi et actif. Un composant en pause ou retiré donne un module en pause. Le choix du composant n’est pas modifié.
+  - L’accès réseau fixe de l’adaptateur intégré n’est pas un accord : le paquet attend l’accord à `metadata.http.v1`, annoncé par l’aperçu (`consentNeeded`).
+  - Un fournisseur absent de la composition (`-providers`) reste absent.
+- **Après la migration.** L’emplacement reste sur l’adaptateur générique. Un retrait arrête les consultations, même après redémarrage : l’adaptateur intégré ne reprend pas. Une réinstallation démarre en pause et sans accord. Un paquet illisible est signalé, jamais remplacé.
+- **Non inclus.** Signature officielle, essai dans l’interface, retrait du code Go propre à MusicBrainz. Le composant `music-results` reste installé mais n’est plus utilisé par MusicBrainz migré.
 ## Contrats complétés pour le paquet MusicBrainz — 0.0.120
 
 Décisions de #15 (Refs #3). Ces trois ajouts demandent `minCore` 0.0.120. Les paquets existants ne changent pas.
@@ -8,7 +21,7 @@ Décisions de #15 (Refs #3). Ces trois ajouts demandent `minCore` 0.0.120. Les p
   - **Format du nom :** DNS normalisé (minuscules, sans point final, sans joker) d’au moins deux labels. Pas d’adresse IP, pas de port. Au plus 4 noms par source. Interdit sur une source authentifiée.
   - **À chaque saut :** https seulement, sur le port par défaut, sans identifiant, et sous-domaine strict, découpé aux points. `archive.org` n’autorise ni `evilarchive.org`, ni `archive.org.exemple.invalid`. La chaîne reste limitée à 5 sauts, et le premier appel vise toujours l’adresse de base.
   - **Accord réseau :** l’aperçu, la carte et l’accord affichent `*.archive.org`. Ajouter une portée, l’élargir (une origine exacte devenue un ensemble de sous-domaines) ou la déplacer vers une autre source retire l’accord.
-  - **Suffixes publics refusés (0.0.121) :** un nom qui est lui-même un suffixe public est refusé, même déclaré comme origine exacte : section ICANN (co.uk, com.au) ou privée (github.io). La liste maintenue (Public Suffix List, compilée dans golang.org/x/net/publicsuffix, disponible hors ligne) s’applique avec ses jokers et exceptions (*.ck, !www.ck). Un domaine enregistrable reste accepté (rchive.org, bc.co.uk, projet.github.io), avec ses seuls sous-domaines.
+  - **Suffixes publics refusés (0.0.121) :** un nom qui est lui-même un suffixe public est refusé, même déclaré comme origine exacte : section ICANN (co.uk, com.au) ou privée (github.io). La liste maintenue (Public Suffix List, compilée dans golang.org/x/net/publicsuffix, disponible hors ligne) s’applique avec ses jokers et exceptions (*.ck, !www.ck). Un domaine enregistrable reste accepté (archive.org, bbc.co.uk, projet.github.io), avec ses seuls sous-domaines.
 - **Configuration sans champ.** Un schéma de réglages peut déclarer `fields: []` (version 1 et titre obligatoires ; un schéma vide ou sans titre reste refusé).
   - Aucune valeur n’est acceptée.
   - L’interface affiche « Aucun réglage à renseigner » au lieu d’un formulaire.
