@@ -7,6 +7,7 @@
 - Cover Art Archive : pochettes consultées à la demande via l'[API officielle](https://musicbrainz.org/doc/Cover_Art_Archive/API). Les droits sur les images restent ceux de leurs ayants droit ; la licence des données MusicBrainz ne s'étend pas aux pochettes. Aucun lot de pochettes n'est livré avec Mosaune.
 
 - Portraits musicaux : identités et liens MusicBrainz, propriété image P18 de [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access), images de [Wikimedia Commons](https://commons.wikimedia.org). Le crédit, la licence indiquée par Commons et un lien vers la page source accompagnent le portrait sur la page de l’artiste. Photos normalisées/redimensionnées pour l’affichage. [API imageinfo](https://www.mediawiki.org/wiki/API:Imageinfo). Aucune photo musicale intégrée aux ressources distribuées.
+- Liste des suffixes publics : [Public Suffix List](https://publicsuffix.org) (sections ICANN et privée), compilée dans golang.org/x/net/publicsuffix v0.63.0 (licence BSD-3-Clause, texte dans extension-kit/licenses/golang-x-net-LICENSE.txt ; données de la liste sous MPL 2.0). Utilisée hors ligne pour refuser une portée de redirection trop large (0.0.121).
 - Miniatures de bandes-annonces : images YouTube liées aux vidéos référencées par TMDB, chargées à la demande via i.ytimg.com ; aucune extraction de vidéo.
 
 Cette notice couvre les ajouts de cette livraison. La licence de Mosaune et l'inventaire complet des autres dépendances restent à finaliser avant publication.

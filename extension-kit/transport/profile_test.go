@@ -84,12 +84,21 @@ func TestRedirectDomains(t *testing.T) {
 			t.Fatal("redirect domain accepted", bad)
 		}
 	}
-	// Bare suffixes and addresses are refused even when declared as origins.
-	for _, d := range []string{"test", "10.0.0.1"} {
+	// Bare suffixes, public suffixes (ICANN and private) and addresses are
+	// refused even when declared as origins (#15).
+	for _, d := range []string{"test", "10.0.0.1", "co.uk", "com.au", "github.io", "blogspot.com", "org"} {
 		p := redirectProfile("https://" + d)
 		p.Sources[0].RedirectDomains = []string{d}
 		if p.Validate(configuration.Schema{}) == nil {
 			t.Fatal("too broad or numeric domain accepted", d)
+		}
+	}
+	// Ordinary registrable domains stay accepted, also under those suffixes.
+	for _, d := range []string{"archive.org", "bbc.co.uk", "abc.net.au", "projet.github.io", "exemple.invalid"} {
+		p := redirectProfile("https://" + d)
+		p.Sources[0].RedirectDomains = []string{d}
+		if err := p.Validate(configuration.Schema{}); err != nil {
+			t.Fatal("ordinary domain refused", d, err)
 		}
 	}
 	// No credential is ever sent towards a subdomain either.
@@ -122,5 +131,39 @@ func TestRedirectDomains(t *testing.T) {
 	// Consent shows the scope.
 	if got := scoped("archive.example.test").Hosts(); !reflect.DeepEqual(got, []string{"images.example.test", "archive.example.test", "*.archive.example.test"}) {
 		t.Fatal(got)
+	}
+}
+
+// Review of 0.0.120 (#15): a public suffix, ICANN or private, is never a
+// redirect scope, even declared as an exact origin of the source.
+func TestReview120PublicSuffixScope(t *testing.T) {
+	for _, domain := range []string{"co.uk", "com.au", "github.io"} {
+		t.Run(domain, func(t *testing.T) {
+			p := Profile{Version: 1, Language: "fr-FR", Region: "FR", Sources: []Source{{ID: "images", BaseURL: "https://images.example.test", Format: "image", MaxBytes: 1024, TimeoutMS: 1000, Redirects: []string{"https://" + domain}, RedirectDomains: []string{domain}}}}
+			if p.Validate(configuration.Schema{Version: 1, Title: "Essai"}) == nil {
+				u, _ := url.Parse("https://unrelated-tenant." + domain + "/image.jpg")
+				t.Errorf("public suffix accepted: %s; unrelated tenant redirect allowed=%v", domain, p.Sources[0].RedirectAllowed(u))
+			}
+		})
+	}
+}
+
+// The list's wildcard and exception rules apply ("*.ck", "!www.ck"), and a
+// registrable domain under a public suffix keeps its own subdomains only.
+func TestPublicSuffixRules(t *testing.T) {
+	scope := func(domain string) Profile {
+		return Profile{Version: 1, Language: "fr-FR", Region: "FR", Sources: []Source{{ID: "images", BaseURL: "https://images.example.test", Format: "image", MaxBytes: 1024, TimeoutMS: 1000, Redirects: []string{"https://" + domain}, RedirectDomains: []string{domain}}}}
+	}
+	for domain, valid := range map[string]bool{"foo.ck": false, "www.ck": true, "bbc.co.uk": true, "projet.github.io": true, "archive.org": true, "archive.example.test": true} {
+		if (scope(domain).Validate(configuration.Schema{}) == nil) != valid {
+			t.Fatal("public suffix rule", domain, valid)
+		}
+	}
+	s := scope("bbc.co.uk").Sources[0]
+	for raw, want := range map[string]bool{"https://news.bbc.co.uk/x.jpg": true, "https://unrelated-tenant.co.uk/x.jpg": false, "https://evilbbc.co.uk/x.jpg": false} {
+		u, _ := url.Parse(raw)
+		if s.RedirectAllowed(u) != want {
+			t.Fatal("hop", raw, want)
+		}
 	}
 }

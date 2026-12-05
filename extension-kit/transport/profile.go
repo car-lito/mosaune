@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 type Source struct {
@@ -46,7 +48,10 @@ var dnsLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // validRedirectDomain accepts a normalized DNS name of at least two labels
 // whose last label is not numeric (no IP address), declared exactly as an
-// origin of the same source.
+// origin of the same source, and which is not itself a public suffix, ICANN
+// ("co.uk", "com.au") or private ("github.io"): its subdomains would belong
+// to unrelated owners. The list is the maintained Public Suffix List compiled
+// into golang.org/x/net/publicsuffix, available offline.
 func validRedirectDomain(domain string, origins map[string]bool) bool {
 	labels := strings.Split(domain, ".")
 	if len(domain) > 253 || len(labels) < 2 || !origins["https://"+domain] {
@@ -57,7 +62,11 @@ func validRedirectDomain(domain string, origins map[string]bool) bool {
 			return false
 		}
 	}
-	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
+	if strings.Trim(labels[len(labels)-1], "0123456789") == "" {
+		return false
+	}
+	suffix, _ := publicsuffix.PublicSuffix(domain)
+	return suffix != domain
 }
 
 // RedirectAllowed reports whether a redirect hop may reach u: the source's

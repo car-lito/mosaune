@@ -1,3 +1,10 @@
+## 0.0.121 — suffixes publics refusés comme portée de redirection (E3, lot 2c)
+
+Revue de la 0.0.120 (Refs #15, #3).
+- **Contrat `transport`.** Un nom de `redirectDomains` qui est lui-même un suffixe public est refusé, même déclaré comme origine exacte : `co.uk`, `com.au`, `github.io`… La liste maintenue est la Public Suffix List, sections ICANN et privée, compilée dans `golang.org/x/net/publicsuffix` et disponible hors ligne. Ses jokers et exceptions s’appliquent. Les domaines ordinaires (`archive.org`, `bbc.co.uk`, `projet.github.io`) et les contrôles existants sont inchangés.
+- **Dépendance.** `golang.org/x/net` v0.63.0 (pur Go, sans CGO). Elle fait monter `x/sys` en v0.50.0, `x/text` en v0.44.0 et `x/crypto` en v0.59.0. Le texte de licence est livré.
+- **Tests** : reproduction de la revue (`TestReview120PublicSuffixScope`), jokers et exceptions, sous-domaines ordinaires.
+
 ## 0.0.120 — contrats complétés pour le paquet MusicBrainz (E3, lot 2c)
 
 Décisions de #15 (Refs #15, #3). Détails : [PROVIDERS](../extensions/PROVIDERS.md).
