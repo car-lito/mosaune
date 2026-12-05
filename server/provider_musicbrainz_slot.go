@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	musicresults "mosaune/extensionkit/capabilities/musicresults/v1"
+	visual "mosaune/extensionkit/capabilities/visual/v1"
 	"mosaune/extensionkit/packageformat"
 	bundled "mosaune/extensionkit/providers/musicbrainz"
 	"mosaune/extensionkit/registry"
+	"strings"
 	"sync"
 )
 
@@ -28,6 +31,14 @@ import (
 //   - the host's fixed network grant is not a consent: the package waits for
 //     the administrator's consent to metadata.http.v1;
 //   - a provider left out of the composition (-providers) stays out.
+//
+// The switch is atomic for stored data and operations (#16, #17):
+//   - the album cover references stored by the built-in adapter are converted
+//     to the package's form in the installation's transaction, with their
+//     cached images; other providers and chosen images are not touched;
+//   - the built-in adapter's operations are leased by its lifecycle. The
+//     installation holds that lifecycle across its write, then cancels every
+//     operation: a result either committed before, or is refused.
 //
 // Once the official module was installed, the slot stays on the generic
 // adapter: after a removal nothing is served until a reinstallation (paused,
@@ -94,7 +105,49 @@ func (p *musicBrainzProvider) packageHost() providerPackageHost {
 	h.guard = func(ctx context.Context, tx *sql.Tx, _ bool) (bool, error) {
 		return musicBrainzMigration(ctx, tx, p.owner.extensionSafeMode)
 	}
+	h.migrate = migrateMusicBrainzArtwork
 	return h
+}
+
+func (p *musicBrainzProvider) lifecycle() *providerLifecycle { return &p.state }
+
+// migrateMusicBrainzArtwork converts, in the installation's transaction, the
+// album cover references stored by the built-in adapter (a release, or a
+// release and its group) to the form the package produces for the same album
+// (visual:release/<reference>). Only MusicBrainz works with a valid former
+// reference change; the cached image follows its reference, so it stays
+// available offline. Chosen images (poster_choices) do not use references.
+func migrateMusicBrainzArtwork(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id,artwork_ref FROM works WHERE kind='music' AND artwork_ref<>'' AND json_extract(data,'$.provider')=?`, bundled.ProviderID)
+	if err != nil {
+		return err
+	}
+	type change struct{ id, ref string }
+	changes := []change{}
+	for rows.Next() {
+		var c change
+		if err = rows.Scan(&c.id, &c.ref); err != nil {
+			rows.Close()
+			return err
+		}
+		if !strings.HasPrefix(c.ref, visual.Prefix) && (musicresults.VisualQuery{Operation: "artwork", Ref: c.ref}).Validate() == nil {
+			changes = append(changes, c)
+		}
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range changes {
+		next := visual.Prefix + "release/" + c.ref
+		if _, err = tx.ExecContext(ctx, `UPDATE works SET artwork_ref=? WHERE id=? AND artwork_ref=?`, next, c.id, c.ref); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE OR IGNORE provider_cache SET key=? WHERE provider=? AND key=?`, "visual-image:v2:"+next, bundled.ProviderID, "visual-image:v2:"+c.ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // musicBrainzMigration reads, in the write transaction (or the database for a
@@ -176,11 +229,23 @@ func (p *musicBrainzProvider) installPackage(ctx context.Context, pack packagefo
 	if p.owner.extensionSafeMode {
 		return errors.New("Quittez le mode de secours pour installer ou restaurer un module.")
 	}
+	// No result of this adapter commits during the installation's write
+	// (commitProviderState waits for this lock); after a success, every
+	// operation is cancelled and refused at its commit (#16).
+	p.state.mu.Lock()
+	defer p.state.mu.Unlock()
+	if p.state.closed {
+		return errProviderReplaced
+	}
 	candidate, _, err := p.packageHost().install(ctx, pack, expected, false, func(bool) bool { return true })
 	if err != nil {
 		return err
 	}
 	_ = candidate.Close()
+	p.state.closed = true
+	for _, cancel := range p.state.calls {
+		cancel(errProviderReplaced)
+	}
 	p.slot.moved = true
 	return nil
 }

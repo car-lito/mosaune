@@ -12,7 +12,11 @@ Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles
   - L’accès réseau fixe de l’adaptateur intégré n’est pas un accord : le paquet attend l’accord à `metadata.http.v1`, annoncé par l’aperçu (`consentNeeded`).
   - Un fournisseur absent de la composition (`-providers`) reste absent.
 - **Après la migration.** L’emplacement reste sur l’adaptateur générique. Un retrait arrête les consultations, même après redémarrage : l’adaptateur intégré ne reprend pas. Une réinstallation démarre en pause et sans accord. Un paquet illisible est signalé, jamais remplacé.
-- **Non inclus.** Signature officielle, essai dans l’interface, retrait du code Go propre à MusicBrainz. Le composant `music-results` reste installé mais n’est plus utilisé par MusicBrainz migré.
+- **Continuité (0.0.123, #16, #17).**
+  - Les opérations de l’adaptateur intégré suivent le cycle de vie commun. L’installation garde ce cycle verrouillé pendant son écriture, puis les annule toutes : aucun résultat de l’ancien adaptateur n’est enregistré après la bascule.
+  - Les références de pochettes enregistrées (`works.artwork_ref` des fiches MusicBrainz) et leurs images en cache prennent, dans la même transaction, la forme produite par le paquet (`visual:release/<référence>`). L’adaptateur générique n’a aucune règle propre à MusicBrainz.
+- **Composant music-results.** Après la migration, il reste installé avec ses choix. Sa carte indique qu’il n’est plus utilisé par MusicBrainz (`unused`, calculé d’après le fournisseur qui le consomme). Son retrait devra préserver ses autres consommateurs et les installations non migrées.
+- **Non inclus.** Signature officielle, essai dans l’interface, retrait du code Go propre à MusicBrainz.
 ## Contrats complétés pour le paquet MusicBrainz — 0.0.120
 
 Décisions de #15 (Refs #3). Ces trois ajouts demandent `minCore` 0.0.120. Les paquets existants ne changent pas.

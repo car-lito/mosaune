@@ -1,3 +1,24 @@
+## 0.0.123 — continuité de la migration MusicBrainz (E3, lot 2c)
+
+Corrections de la revue de la 0.0.122 (Refs #16, Refs #17, Refs #3).
+- **Opérations de l’ancien adaptateur (#16).**
+  - L’adaptateur MusicBrainz intégré inscrit désormais chaque opération dans le cycle de vie commun des fournisseurs.
+  - L’installation du paquet garde ce cycle verrouillé pendant son écriture, puis annule toutes les opérations. Un résultat est donc enregistré avant la bascule, ou refusé.
+  - Une requête réseau en cours est interrompue, une opération en attente est refusée. L’arrêt du serveur fait de même.
+  - Le composant `music-results` n’est ni désactivé ni retiré pour cela.
+- **Pochettes enregistrées (#17).**
+  - Les références de pochettes des fiches MusicBrainz sont converties vers la forme du paquet (`visual:release/…`) dans la transaction d’installation, avec leur image en cache.
+  - Seules les fiches MusicBrainz à référence valide sont touchées. Les autres fournisseurs et les images choisies restent intacts.
+  - Une installation refusée ne convertit rien.
+  - Inventaire : `works.artwork_ref` est la seule référence enregistrée. Les profils et portraits ne sont pas conservés, et les pistes n’ont pas d’image.
+- **Composant music-results.** Après la migration, sa carte indique qu’il n’est plus utilisé par MusicBrainz. Il reste installé avec ses choix.
+- **Tests.**
+  - La reproduction de la revue est ajoutée telle quelle. Elle échoue sans les corrections et passe avec.
+  - Les opérations révoquées couvrent : appel bloqué puis libéré, opération en attente, contexte d’écriture conservé, image en cours, adaptateur remplacé, nouvel adaptateur sans accord.
+  - Les pochettes sont vérifiées avec et sans cache, après redémarrage, avec une image choisie, un autre fournisseur et une installation refusée.
+  - Le signalement du composant est aussi testé.
+- **Non inclus :** signature officielle, essai dans l’interface, retrait du code propre à MusicBrainz.
+
 ## 0.0.122 — préparation de la migration officielle de MusicBrainz (E3, lot 2c)
 
 Troisième étape du lot 2c (Refs #3), préparée avec une clé officielle de test.

@@ -45,6 +45,9 @@ type providerPackageHost struct {
 	// transaction, after the expected state, and may only narrow activation
 	// (enabled in, enabled out). A failure writes nothing.
 	guard func(ctx context.Context, tx *sql.Tx, enabled bool) (bool, error)
+	// migrate, when set, converts the slot's stored data for the candidate
+	// in the same write transaction: it commits with the package or not at all.
+	migrate func(ctx context.Context, tx *sql.Tx) error
 }
 
 func (h providerPackageHost) trusted() []ed25519.PublicKey {
@@ -401,6 +404,9 @@ func (h providerPackageHost) install(ctx context.Context, pack packageformat.Pac
 			var allowed bool
 			allowed, err = h.guard(ctx, tx, enabled)
 			enabled = enabled && allowed
+		}
+		if err == nil && h.migrate != nil {
+			err = h.migrate(ctx, tx)
 		}
 	}
 	if err == nil {

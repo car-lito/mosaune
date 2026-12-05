@@ -314,7 +314,7 @@ func (c *catalog) recognitionPackageRoutes(mux *secureMux) {
 			problem(w, 500, "Modules indisponibles.")
 			return
 		}
-		sendJSON(w, 200, map[string]any{"packages": list, "revision": revision, "safeMode": c.extensionSafeMode, "presentations": extensionSlots})
+		sendJSON(w, 200, map[string]any{"packages": list, "revision": revision, "safeMode": c.extensionSafeMode, "presentations": c.slotPresentations()})
 	})
 	mux.HandleFunc("POST /api/v1/recognition-packages/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

@@ -139,7 +139,8 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.119 (préparation) :** module MusicBrainz bâti sur le code de `music-results`, comparé à l’adaptateur actuel sur une source fictive. Trois questions restent ouvertes : hôtes de stockage d’archive.org, paquet sans réglage, type de sortie.
   - **0.0.120 (#15) :** questions tranchées et contrats complétés (sous-domaines de redirection, configuration sans champ, présentation des éditions). Le vrai manifeste s’installe ; la comparaison couvre les pochettes redirigées et la présentation. La 0.0.121 refuse les suffixes publics (liste maintenue, hors ligne) comme portée de redirection.
   - **0.0.122 (préparation de la migration) :** paquet officiel fabriqué et vérifié par l’outil, accepté par l’emplacement MusicBrainz comme mise à jour explicite, testé avec une clé de test. Un composant `music-results` de remplacement bloque la migration ; un composant en pause ou retiré donne un module en pause ; l’accord réseau est demandé ; après un retrait, l’adaptateur intégré ne reprend pas.
-  - **À faire :** revue, signature officielle (propriétaire), puis retrait du code propre à MusicBrainz. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
+  - **0.0.123 (#16, #17) :** les opérations de l’adaptateur intégré sont révoquées à la bascule, sans écriture tardive. Les références de pochettes enregistrées sont converties dans la transaction d’installation. Le composant `music-results` est signalé comme non utilisé après migration ; il n’est pas supprimé.
+  - **À faire :** revue, signature officielle (propriétaire). Ensuite, retrait du code propre à MusicBrainz, après vérification des dépendances et avec un parcours de compatibilité pour les installations non migrées : la migration reste volontaire. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
 ## Décisions du propriétaire (30 novembre 2026)
 

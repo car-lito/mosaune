@@ -23,6 +23,7 @@ type musicBrainzProvider struct {
 	rate        providerRateGate
 	keys        func() []trustedKey // official keys of the slot's package
 	slot        musicBrainzSlotState
+	state       providerLifecycle // leases of its operations (#16)
 }
 
 var mbID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

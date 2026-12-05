@@ -20,6 +20,11 @@ type extensionSlot struct {
 	Notices map[string]string `json:"notices,omitempty"`
 	// Refresh names the views to notify after a change: detail, catalogue or extensions.
 	Refresh string `json:"refresh,omitempty"`
+	// Consumer names the provider whose built-in adapter uses this slot. When
+	// that provider is served otherwise (its package) or not loaded, Unused
+	// says so: the slot's commands then act on no provider.
+	Consumer string `json:"-"`
+	Unused   string `json:"unused,omitempty"`
 }
 
 const (
@@ -104,6 +109,7 @@ var extensionSlots = map[string]extensionSlot{
 		RemoveWarning: "Choisissez un autre module pour poursuivre l’interprétation des résultats si celui-ci était choisi.",
 		Notices:       map[string]string{"default": "Interprétation MusicBrainz mise à jour. Les albums et pistes déjà enregistrés sont conservés."},
 		Refresh:       "extensions",
+		Consumer:      "musicbrainz",
 	},
 	"films":  recognizerSlot("Reconnaissance des films", "Films"),
 	"series": recognizerSlot("Reconnaissance des séries", "Séries"),
@@ -146,4 +152,27 @@ var extensionSlots = map[string]extensionSlot{
 		"Les commandes et listes spécialisées disparaissent ; les fichiers restent accessibles.",
 		"Compose les commandes, les artistes, les listes de morceaux et fichiers, les rapprochements avec les pistes disponibles, le format de la pochette et la présentation des suggestions.",
 		"Une seule extension est choisie. Sans elle, les commandes spécialisées et suggestions disparaissent ; une liste simple permet d’accéder aux fichiers conservés. Chaque action reste soumise aux permissions du compte."),
+}
+
+// slotPresentations is extensionSlots with the current use of each consumed
+// slot: a slot whose provider no longer runs it is reported as unused. The
+// slot, its module and the administrator's choices are kept unchanged.
+func (c *catalog) slotPresentations() map[string]extensionSlot {
+	out := make(map[string]extensionSlot, len(extensionSlots))
+	for kind, s := range extensionSlots {
+		if s.Consumer != "" {
+			p := c.provider(s.Consumer)
+			if bound, ok := p.(moduleBackedProvider); ok && bound.providerModule().slot == kind {
+				out[kind] = s
+				continue
+			}
+			if p == nil {
+				s.Unused = "Ce composant n’est utilisé par aucun fournisseur chargé par ce serveur. Il reste installé avec vos choix."
+			} else {
+				s.Unused = p.Info().Name + " n’utilise plus ce composant : il est servi par son paquet installé, géré dans Fournisseurs. Ce module reste installé avec vos choix ; ses boutons n’agissent pas sur " + p.Info().Name + "."
+			}
+		}
+		out[kind] = s
+	}
+	return out
 }

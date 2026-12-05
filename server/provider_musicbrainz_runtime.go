@@ -9,6 +9,8 @@ func (p *musicBrainzProvider) CloseMetadataProvider() error {
 	p.slot.mu.Lock()
 	p.slot.closed = true
 	p.slot.mu.Unlock()
+	// Operations still running are cancelled and refused at their commit.
+	p.state.stop()
 	// Music's executable calls belong to the shared recognition runtime, which
 	// the catalogue cancels before closing any provider. Release idle HTTP pools.
 	p.client.CloseIdleConnections()

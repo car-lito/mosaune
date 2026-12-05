@@ -1,6 +1,6 @@
 // Presentation of an exclusive component slot, served by the host with the
 // package list (server/extension_slots.go). Display-only: never sent back.
-export type Slot={name:string;family:string;tag:string;summary:string;offer:string;details:string[];access:string;selectLabel:string;selectedLabel:string;removeWarning:string;notices?:Record<string,string>;refresh?:string};
+export type Slot={name:string;family:string;tag:string;summary:string;offer:string;details:string[];access:string;selectLabel:string;selectedLabel:string;removeWarning:string;notices?:Record<string,string>;refresh?:string;unused?:string};
 
 const generic:Record<string,string>={install:'Module installé. Activez-le puis choisissez-le.',enable:'Module activé. Son choix est indiqué sur sa fiche.',disable:'Module désactivé. Votre catalogue est conservé.',select:'Ce module sera utilisé désormais. Les analyses non enregistrées de ce média ont été interrompues.',restore:'Version précédente restaurée. Votre choix et votre collection sont conservés.',remove:'Module désinstallé. Votre catalogue est conservé. Choisissez un autre module pour le remplacer.'};
 

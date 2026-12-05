@@ -39,6 +39,7 @@
    <h3>{current.name}</h3>
    <span class="extension-tag">{currentSlot.tag} · {current.version} · {current.installed?slotStatus(current,currentSlot,safeMode):'Non installé'}</span>
    <p>{current.factory?'Fourni avec Mosaune':'Module externe · éditeur déclaré : '+current.publisher+' (non vérifié)'}</p>
+   {#if currentSlot.unused}<p class="extension-warning" role="note">{currentSlot.unused}</p>{/if}
    {#each currentSlot.details as line}<p>{line}</p>{/each}
    <div class="extension-actions">
     {#if current.installed}
@@ -52,7 +53,7 @@
   </div></article>
  {:else}<p role="status">Chargement du module…</p>{/if}
 {:else if tab==='installed'}
- {#each visible as p (p.id)}{@const slot=slotFor(presentations,p.kind)}<ExtensionCard id={'recognition.'+p.id} name={p.name} family={slot.family} description={p.factory?slot.summary:'Module externe · '+p.publisher+' (éditeur non vérifié)'} status={slotStatus(p,slot,safeMode)} enabled={p.enabled&&!safeMode} disabled={busy||safeMode&&!p.enabled} toggle={()=>change(p,p.enabled?'disable':'enable')} open={()=>select(p.id)}/>{/each}
+ {#each visible as p (p.id)}{@const slot=slotFor(presentations,p.kind)}<ExtensionCard id={'recognition.'+p.id} name={p.name} family={slot.family} description={slot.unused||(p.factory?slot.summary:'Module externe · '+p.publisher+' (éditeur non vérifié)')} status={slot.unused?'Non utilisé':slotStatus(p,slot,safeMode)} enabled={p.enabled&&!safeMode} disabled={busy||safeMode&&!p.enabled} toggle={()=>change(p,p.enabled?'disable':'enable')} open={()=>select(p.id)}/>{/each}
 {:else if visible.length}
  <section><h3>Modules fournis avec Mosaune</h3><p>Ces modules sont disponibles ici sans téléchargement. L’installation ne les active pas automatiquement.</p><div class="extension-grid">{#each visible as p (p.id)}{@const slot=slotFor(presentations,p.kind)}<ExtensionCard id={'recognition.'+p.kind} name={slot.name} family={slot.family} description={slot.offer} status="À installer" open={()=>select(p.kind)}/>{/each}</div></section>
 {/if}
