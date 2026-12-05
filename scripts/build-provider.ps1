@@ -1,4 +1,4 @@
-param([string]$Go='go',[Parameter(Mandatory=$true)][string]$Key,[ValidateSet('tmdb','musicbrainz')][string]$Provider='tmdb',[string]$Version='0.5.0',[switch]$NewSigningKey)
+param([string]$Go='go',[Parameter(Mandatory=$true)][string]$Key,[ValidateSet('tmdb','musicbrainz')][string]$Provider='tmdb',[Parameter(Mandatory=$true)][string]$Version,[switch]$NewSigningKey)
 $ErrorActionPreference='Stop'
 $goCommand=(Get-Command $Go).Source
 $projectRoot=Split-Path -Parent $PSScriptRoot
