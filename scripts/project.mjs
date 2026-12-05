@@ -1,7 +1,7 @@
 // Entrée commune aux postes de développement et à GitHub Actions.
 // Les commandes sont bornées : aucun serveur personnel n'est lancé ou arrêté.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -22,6 +22,28 @@ function run(command, args, directory = root, extra = {}) {
   const result = spawnSync(command, args, { cwd: directory, env: { ...env, ...extra }, stdio: 'inherit', windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`La commande a échoué (${result.status ?? result.signal}).`);
+}
+// With MOSAUNE_TEST_LOG=<folder>, the Go suites run verbosely (each test with
+// its duration) into <folder>/go-test-<suite>.log; the console keeps the
+// package summary, plus the end of the log on failure.
+function goTest(directory, timeout) {
+  const args = ['test', '-timeout', timeout, './...'];
+  const folder = process.env.MOSAUNE_TEST_LOG;
+  if (!folder) return run(go, args, directory);
+  const logs = resolve(root, folder);
+  mkdirSync(logs, { recursive: true });
+  const file = join(logs, `go-test-${relative(root, directory) || 'root'}.log`);
+  console.log(`\n> ${relative(root, directory) || '.'} : go test -v -timeout ${timeout} ./... (journal : ${relative(root, file)})`);
+  const out = openSync(file, 'w');
+  const result = spawnSync(go, ['test', '-v', '-timeout', timeout, './...'], { cwd: directory, env, stdio: ['ignore', out, out], windowsHide: true });
+  closeSync(out);
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+  for (const line of lines) if (/^(ok|FAIL|\?|--- FAIL|panic:)\s/.test(line)) console.log(line);
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    console.log(lines.slice(-80).join('\n'));
+    throw new Error(`La commande a échoué (${result.status ?? result.signal}).`);
+  }
 }
 const kit = join(root, 'extension-kit');
 function wasm(output, source) {
@@ -69,9 +91,11 @@ try {
     const tests = readdirSync(join(root, 'web/src')).filter(name => name.endsWith('.test.mjs')).sort().map(name => `web/src/${name}`);
     run(process.execPath, ['--test', ...tests]);
     for (const directory of [kit, root]) {
-      // The server suite creates many durable SQLite catalogues; Windows disk flushes vary.
-      // This is a suite allowance, not an extension execution-time limit.
-      run(go, ['test', '-timeout', directory === root ? '30m' : '5m', './...'], directory);
+      // The server suite creates many durable SQLite catalogues and compiles WASM
+      // modules; Windows runners vary (about 16 min locally, close to 30 min on
+      // GitHub, #18). This is a test-suite allowance only: no product or
+      // extension execution-time limit depends on it.
+      goTest(directory, directory === root ? '60m' : '5m');
       run(go, ['vet', './...'], directory);
     }
   }

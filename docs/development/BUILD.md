@@ -14,6 +14,8 @@ node scripts/test-minimal.mjs
 
 `node scripts/project.mjs ci` combine check et build. Le script prépare les modules Wasm et exemples du SDK, compile le web dans `resources/web/dist/`, vérifie Svelte/Node, puis teste et analyse les deux modules Go. Le serveur reste un module à la racine ; son paquet exécutable est `./server`. Après préparation des ressources, un test ciblé peut utiliser `go test ./server -run TestNom`.
 
+La suite Go du serveur dispose de 60 minutes (5 pour le SDK), et le job CI de 90. Ce budget couvre seulement les tests : aucun délai du produit ou des extensions n’en dépend. Avec `MOSAUNE_TEST_LOG=build/test-logs`, les suites Go sont lancées en mode détaillé (chaque test et sa durée) dans `build/test-logs/go-test-*.log`. La console garde le résumé par paquet, plus la fin du journal en cas d’échec. La CI utilise ce mode et conserve les journaux 14 jours, même après un échec.
+
 Le build produit dans `build/` trois exécutables (Windows amd64, Linux amd64, Linux arm64), leurs empreintes et `THIRD-PARTY-NOTICES.txt`. Garder les notices avec les fichiers redistribués. La compilation ARM64 n’est pas une mesure de performance sur Pi.
 
 Le test minimal démarre **un serveur temporaire isolé**, sans fournisseur ni famille, crée son administrateur, installe Musique et vérifie un redémarrage. Il n’ouvre pas la base personnelle. Il nécessite le droit d’écouter et joindre une adresse locale ; un blocage par l’environnement de test doit être distingué d’un échec de l’application.

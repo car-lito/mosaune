@@ -3,6 +3,7 @@
 Refs #3, Refs #17.
 - **Script de fabrication.** `scripts/build-provider.ps1` accepte `-Provider musicbrainz` (TMDB reste la valeur par défaut) : il compile le module et produit `resources/packages/musicbrainz-<version>.mosaune.zip` avec l’outil vérifié. `-Version` est désormais obligatoire : l’ancienne valeur par défaut (0.5.0) était obsolète. La signature reste faite par le propriétaire, avec sa clé.
 - **Test des pochettes.** Le cas sans cache demande la pochette du fournisseur (`?automatic=1`), sinon l’image choisie la masque. Le test vérifie aussi qu’une requête part bien vers la source.
+- **Budget de la CI (Refs #18).** La suite serveur dépassait le délai global de 30 minutes sur le runner Windows, sans assertion en échec. Budget porté à 60 minutes, job à 90. Journal détaillé de chaque test et de sa durée conservé comme artefact, même après un échec. Aucun délai fonctionnel du produit n’est modifié.
 - **Essai du script.** Compilation et refus sans la bonne clé vérifiés avec une clé d’essai jetable ; la clé publique officielle et les paquets publiés sont restés inchangés.
 
 ## 0.0.123 — continuité de la migration MusicBrainz (E3, lot 2c)

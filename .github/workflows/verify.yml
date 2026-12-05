@@ -17,7 +17,8 @@ jobs:
   verify:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Margin above the 60-minute server test allowance (#18).
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +44,16 @@ jobs:
         run: npm ci
       - name: Vérifier le serveur, l'interface et le moteur d'extensions
         run: node scripts/project.mjs check
+        env:
+          MOSAUNE_TEST_LOG: build/test-logs
+      - name: Conserver le journal détaillé des tests Go
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mosaune-test-logs-${{ matrix.os }}-${{ github.sha }}
+          path: build/test-logs/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Construire Windows, Linux et ARM64
         if: runner.os == 'Linux'
         run: node scripts/project.mjs build
