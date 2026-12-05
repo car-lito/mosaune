@@ -47,7 +47,15 @@ Depuis la racine du projet, avec Go installé :
 
 Les archives 0.4.0–0.8.0 publiées restent inchangées et ne peuvent plus être refaites. Les paragraphes historiques ci-dessus décrivent le profil `tmdb.v1` ; la migration vers `metadata.v1` est décrite dans [PROVIDERS](../docs/extensions/PROVIDERS.md).
 
-Le script compile le programme du fournisseur avec sa propre version et signe `resources/packages/tmdb-<version>.mosaune.zip`. Il ne reconstruit pas le serveur. La clé privée existante est requise ; son contenu n’est jamais affiché ni embarqué dans le paquet. La clé publique seule peut être versionnée. Conserver une sauvegarde privée de la clé ; la perdre exige une rotation explicite de confiance. Le script refuse de remplacer silencieusement une clé publique déjà différente.
+**MusicBrainz (depuis la 0.0.123)** se fabrique de la même façon, avec la même clé officielle :
+
+```powershell
+./scripts/build-provider.ps1 -Key 'C:/chemin-prive/mosaune-provider.private' -Provider musicbrainz -Version '1.0.0'
+```
+
+L’outil passe alors par `musicbrainz.Release` : version 1.0.0 ou plus, identité `musicbrainz`, manifeste réel relu et module démarré avant l’écriture. La migration d’une installation existante est décrite dans [PROVIDERS](../docs/extensions/PROVIDERS.md).
+
+Le script compile le programme du fournisseur choisi (`-Provider`, `tmdb` par défaut) avec sa propre version et signe `resources/packages/<fournisseur>-<version>.mosaune.zip`. Il ne reconstruit pas le serveur. La clé privée existante est requise ; son contenu n’est jamais affiché ni embarqué dans le paquet. La clé publique seule peut être versionnée. Conserver une sauvegarde privée de la clé ; la perdre exige une rotation explicite de confiance. Le script refuse de remplacer silencieusement une clé publique déjà différente.
 
 Pour un nouveau projet sans clé publique, l’option `-NewSigningKey` initialise une paire. Elle n’autorise pas la rotation d’un serveur existant. Ne pas publier les fichiers `.private` : ils sont aussi exclus par le `.gitignore` du projet.
 

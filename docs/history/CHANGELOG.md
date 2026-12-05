@@ -1,3 +1,10 @@
+## Après 0.0.123 — préparation de la signature MusicBrainz (sans nouvelle version du serveur)
+
+Refs #3, Refs #17.
+- **Script de fabrication.** `scripts/build-provider.ps1` accepte `-Provider musicbrainz` (TMDB reste la valeur par défaut) : il compile le module et produit `resources/packages/musicbrainz-<version>.mosaune.zip` avec l’outil vérifié. La signature reste faite par le propriétaire, avec sa clé.
+- **Test des pochettes.** Le cas sans cache demande la pochette du fournisseur (`?automatic=1`), sinon l’image choisie la masque. Le test vérifie aussi qu’une requête part bien vers la source.
+- **Essai du script.** Compilation et refus sans la bonne clé vérifiés avec une clé d’essai jetable ; la clé publique officielle et les paquets publiés sont restés inchangés.
+
 ## 0.0.123 — continuité de la migration MusicBrainz (E3, lot 2c)
 
 Corrections de la revue de la 0.0.122 (Refs #16, Refs #17, Refs #3).

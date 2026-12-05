@@ -15,3 +15,4 @@
 /examples/provider/module-*.wasm
 /examples/music-provider/module-*.wasm
 /providers/musicbrainz/module-*.wasm
+/providers/musicbrainz/provider.wasm

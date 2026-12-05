@@ -297,7 +297,10 @@ func TestMusicBrainzMigrationKeepsStoredCovers(t *testing.T) {
 	if w := call(t, h, "GET", "/api/v1/discovery/works/"+cached+"/poster", token, nil); w.Code != 200 {
 		t.Fatal("cover without cache", w.Code, w.Body.String())
 	}
-	if w := call(t, h, "GET", "/api/v1/discovery/works/"+uncached+"/poster", token, nil); w.Code != 200 {
+	// automatic=1 asks for the provider's cover: the chosen image would
+	// otherwise be served in its place.
+	source.take()
+	if w := call(t, h, "GET", "/api/v1/discovery/works/"+uncached+"/poster?automatic=1", token, nil); w.Code != 200 || len(source.take()) == 0 {
 		t.Fatal("uncached cover", w.Code, w.Body.String())
 	}
 	if choice(c) != chosenBefore {
