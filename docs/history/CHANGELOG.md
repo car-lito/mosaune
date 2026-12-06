@@ -10,7 +10,7 @@ Refs #20, Refs #3.
 - **Tests.**
   - Structure : `acquisition.test.mjs` vérifie que la clé est seule dans son formulaire.
   - Navigateur (Chromium intégré) : aucun champ de mot de passe hors formulaire sur la page, mise en page des connecteurs inchangée.
-  - **Non vérifié dans Brave sur Mosaune** : une page reproduisant la nouvelle structure attend l’essai du propriétaire.
+  - Brave, essai du propriétaire : plus de bulle, ni sur une page reproduisant la nouvelle structure, ni dans la recherche de Mosaune 0.0.128 (instance isolée). Un gestionnaire de mots de passe peut encore proposer d’en générer un dans le champ de clé, déclaré `new-password` pour ne jamais y remplir un mot de passe enregistré.
 
 ## 0.0.127 — formulaires des fournisseurs synchronisés après installation (E3)
 
