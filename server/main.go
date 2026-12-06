@@ -24,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.128"
+const version = "0.0.129"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -179,7 +179,7 @@ func newNetworkHandler(ui fs.FS, modules []module, catalog *catalog, network net
 	catalog.extensionRoutes(secured)
 	catalog.authRoutes(mux, token)
 	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
-	mux.Handle("GET /", http.FileServer(http.FS(ui)))
+	mux.Handle("GET /", appShell(ui))
 	guarded := network.access(catalog.authenticated(mux), token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

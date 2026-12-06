@@ -14,7 +14,8 @@
  import {extensionsChanged,type ExtensionPackage,type ExtensionAppearance} from './extensions';
  export let user:Account;export let token:string;
  export let refresh:()=>Promise<void>;export let openSettings:(id:string)=>void;
- let tab:'installed'|'available'='installed';let selected='';let filter='';let heading:HTMLElement;
+ // Selection and tab belong to the browser address (routes.ts); quiet marks a correction, not a visit.
+ export let tab:'installed'|'available'='installed';export let selected='';export let quiet:()=>void=()=>{};let filter='';let heading:HTMLElement;
  let providers:ProviderManagement[]=[];
  async function providerInstalled(id:string){await load();tab='installed';await show('provider.'+id);notice='Paquet fournisseur installé. Vos fiches sont conservées.';}
  async function repositoryInstalled(kind:string,id:string){if(kind==='detail-list'||kind==='detail-sections'||kind==='detail-header'||kind==='detail-experience')window.dispatchEvent(new Event('mosaune:detail-changed'));if(kind==='catalogue')window.dispatchEvent(new Event('mosaune:catalogue-changed'));await load();tab='installed';await show(kind==='family'?'builtin.'+id:kind==='provider'?(providers.some(p=>p.id===id)?'provider.'+id:''):(kind==='acquisition'||kind==='recognition'||kind==='audio-tags'||((kind==='detail-list'||kind==='detail-sections'||kind==='detail-header'||kind==='detail-experience')||kind==='catalogue'))?'recognition.'+id:id);notice='Paquet installé. Retrouvez ses réglages ci-dessous.';}
@@ -23,7 +24,7 @@
  $: selectedProvider=providers.find(p=>'provider.'+p.id===selected);
  $: visiblePackages=packages.filter(p=>!groupedScreens.has(p.manifest.id)&&(p.manifest.name+' '+p.manifest.description).toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
  async function show(id:string){if(!id)selectionStack=[];else if(selected&&selected!==id)selectionStack.push(selected);selected=id;editing='';removing='';await tick();heading?.focus();heading?.closest('.settings-content')?.scrollTo({top:0});}
- async function back(){const previous=selected;selected=selectionStack.pop()??'';editing='';removing='';await tick();document.getElementById('extension-card-'+previous)?.focus();}
+ async function back(){const previous=selected;let next=selectionStack.pop();while(next===selected)next=selectionStack.pop();selected=next??'';editing='';removing='';await tick();document.getElementById('extension-card-'+previous)?.focus();}
  async function toggleProvider(p:ProviderManagement){await perform(async()=>{await accountRequest(token,providerRoute(p.id,'state'),'PUT',{enabled:!p.enabled});notice=p.enabled?'Fournisseur désactivé. Vos informations enregistrées restent disponibles.':'Fournisseur activé selon les autorisations et composants disponibles.';});}
  function matches(name:string,query:string){return name.toLocaleLowerCase().includes(query.toLocaleLowerCase())}
 
@@ -47,10 +48,12 @@
  async function load(){error='';try{
  const [list,a]=await Promise.all([accountRequest(token,'extensions'),accountRequest(token,'extensions/appearance')]);packages=list.packages;appearance=a;
  if(user.admin){const result=await Promise.all([accountRequest(token,'accounts'),accountRequest(token,'metadata/provider-management'),accountRequest(token,'media-bundles'),accountRequest(token,'recognition-packages')]);users=result[0];providers=result[1];bundles=result[2].bundles;suppliedComponentIds=result[3].packages.filter((p:{factory:boolean})=>p.factory).map((p:{id:string})=>p.id);}
- if(selected.startsWith('provider.')&&!providers.some(p=>'provider.'+p.id===selected))selected='';
- if(selected&&!selected.startsWith('builtin.')&&!selected.startsWith('recognition.')&&!selected.startsWith('provider.')&&selected!=='audio-tags'&&!packages.some(p=>p.manifest.id===selected))selected='';
  }catch(e){error=e instanceof Error?e.message:'Extensions indisponibles.'}finally{loading=false;recognitionRefresh++}}
  onMount(()=>{void load();const focus=()=>{if(!busy)void load()};window.addEventListener('focus',focus);return()=>window.removeEventListener('focus',focus)});
+ // An address may name a card that is gone or not offered to this account,
+ // on first display or when the browser history changes the selection.
+ $: if(!loading&&!error)checkSelection(selected,packages,providers);
+ function checkSelection(id:string,list:ExtensionPackage[],managed:ProviderManagement[]){const known=!id||list.some(p=>p.manifest.id===id)||native.some(p=>p.id===id)||user.admin&&(managed.some(p=>'provider.'+p.id===id)||id.startsWith('recognition.')||id==='audio-tags');if(known)return;quiet();selected='';selectionStack=[];notice='Cette extension est introuvable ou n’est pas accessible avec votre compte. Voici la liste des extensions.';}
  async function perform(action:()=>Promise<void>){if(busy)return;busy=true;error='';notice='';try{await action();await load();extensionsChanged()}catch(e){error=e instanceof Error?e.message:'Opération indisponible.'}finally{busy=false}}
  async function upload(path:string){if(!file)throw Error('Choisissez un paquet.');const r=await fetch('/api/v1/extensions/'+path,{method:'POST',headers:{'Content-Type':'application/zip','X-Mosaune-Token':token,'X-Mosaune-Package-Checksum':preview?.package.checksum??'','X-Mosaune-Previous-Checksum':preview?.previousChecksum??''},body:file});const result=await r.json();if(!r.ok)throw Error(result.error||'Paquet non accepté.');return result;}
  async function inspect(){file=input.files?.[0]??null;preview=null;notice='';error='';if(!file)return;if(file.size>262144){error='Le paquet doit faire moins de 256 Ko.';file=null;return}await perform(async()=>{preview=await upload('preview')})}

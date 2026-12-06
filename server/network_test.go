@@ -201,6 +201,16 @@ func TestHTTPSAccountsAndHealth(t *testing.T) {
 	if !state.Setup {
 		t.Fatal("expected initial setup")
 	}
+	// A shared browser address opens the application over direct HTTPS too.
+	response, err = client.Get(n.PublicURL + "/reglages/extensions/fournisseurs/tmdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != 200 || string(page) != "Mosaune" {
+		t.Fatal("application address over HTTPS", response.StatusCode, string(page))
+	}
 	data, _ := json.Marshal(map[string]string{"name": "NetworkAdmin", "password": "test-password-for-https", "code": c.auth.code})
 	r, _ := http.NewRequest("POST", n.PublicURL+"/api/v1/auth/setup", bytes.NewReader(data))
 	r.Header.Set("Origin", n.PublicURL)

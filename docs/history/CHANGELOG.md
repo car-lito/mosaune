@@ -1,3 +1,16 @@
+## 0.0.129 — une adresse pour chaque écran
+
+Refs #3.
+- **Avant.** L’adresse restait `/` partout : Retour quittait Mosaune et aucun lien ne rouvrait une fiche.
+- **Adresses lisibles et versionnées** (contrat v1, [ADDRESSES](../architecture/ADDRESSES.md)) : `/films`, `/fiche/<id>`, `/oeuvre/<id>`, `/personne/tmdb/<id>`, `/reglages/metadonnees`, `/reglages/extensions/fournisseurs/tmdb`… Seuls des identifiants déjà exposés par l’API y figurent, jamais de chemin, clé ou nom de compte.
+- **Historique.** Chaque navigation ajoute une entrée ; Retour/Avancer et la flèche ← la suivent. Les corrections automatiques remplacent l’entrée courante ; les filtres et recherches n’en créent pas.
+- **Ouverture d’une adresse.** Rechargement, lien collé ou connexion préalable : le même écran s’affiche. Fiche absente : « Fiche introuvable ». Forme inconnue : « Adresse inconnue ». Rubrique ou extension non accessible : message clair. Jamais de page blanche.
+- **Serveur.** `server/app_shell.go` sert l’application pour ces chemins, en HTTP local et en HTTPS direct ; les routes `/api/` et les fichiers statiques absents gardent leur réponse (401, 404).
+- **Tests.**
+  - Ciblés : `web/src/routes.test.mjs` (correspondance état ↔ adresse, adresses refusées), `server/app_shell_test.go`, ajout HTTPS dans `server/network_test.go`.
+  - Navigateur (Chromium intégré, instance isolée, médias synthétiques) : retour à l’écran demandé après connexion ; Films → fiche → Retour ×2 → Avancer ×2 ; ouverture directe d’une fiche, de TMDB, d’une fiche et d’une adresse inconnues ; `/reglages` → `/reglages/compte`.
+- **Limite.** Un lien ouvert depuis un autre site reste refusé par le contrôle d’origine existant (décision du propriétaire).
+
 ## 0.0.128 — suggestion d’alias e-mail de Brave sur la recherche (#20)
 
 Refs #20, Refs #3.
