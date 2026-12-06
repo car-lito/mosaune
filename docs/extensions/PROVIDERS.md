@@ -16,7 +16,7 @@ Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles
   - Les opérations de l’adaptateur intégré suivent le cycle de vie commun. L’installation garde ce cycle verrouillé pendant son écriture, puis les annule toutes : aucun résultat de l’ancien adaptateur n’est enregistré après la bascule.
   - Les références de pochettes enregistrées (`works.artwork_ref` des fiches MusicBrainz) et leurs images en cache prennent, dans la même transaction, la forme produite par le paquet (`visual:release/<référence>`). L’adaptateur générique n’a aucune règle propre à MusicBrainz.
 - **Composant music-results.** Après la migration, il reste installé avec ses choix. Sa carte indique qu’il n’est plus utilisé par MusicBrainz (`unused`, calculé d’après le fournisseur qui le consomme). Son retrait devra préserver ses autres consommateurs et les installations non migrées.
-- **Non inclus.** Signature officielle, essai dans l’interface, retrait du code Go propre à MusicBrainz.
+- **Non inclus.** Essai dans l’interface, retrait du code Go propre à MusicBrainz. Depuis la 0.0.124, le paquet 1.0.0 signé officiellement est proposé par le dépôt fourni ; il n’est jamais installé automatiquement.
 ## Contrats complétés pour le paquet MusicBrainz — 0.0.120
 
 Décisions de #15 (Refs #3). Ces trois ajouts demandent `minCore` 0.0.120. Les paquets existants ne changent pas.
@@ -195,7 +195,7 @@ Le préfixe `mosaune.*` reste refusé par le profil communautaire et par la rout
   - refus : clé communautaire, autre module officiel, route communautaire, identité `tmdb` prise par un paquet communautaire, échec du test de démarrage, module appartenant à un autre fournisseur, aperçu périmé.
 - `extension-kit/cmd/package-provider` : l’outil réel dans un dossier temporaire.
 
-**Reste :** la signature officielle (propriétaire), une recette dans l’interface, puis le retrait du Go propre à TMDB.
+**Reste :** une recette dans l’interface, puis le retrait du Go propre à TMDB. Le paquet 0.9.0 signé officiellement est proposé par le dépôt fourni depuis la 0.0.124, sans installation automatique.
 
 ## Module TMDB porté sur l’adaptateur générique — 0.0.110
 

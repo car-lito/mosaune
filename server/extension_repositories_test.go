@@ -114,6 +114,9 @@ func TestRepositoryCatalogDownloadAndPermissions(t *testing.T) {
 	files := map[string][]byte{repositoryIndexFile: indexRaw, "packages/ambre.mosaune.zip": bundledThemeArchive(), "packages/salon.mosaune.zip": uiExampleArchive(), "packages/tmdb-0.4.0.mosaune.zip": providerExample, "packages/tmdb-0.4.1.mosaune.zip": providerUpdateExample, "packages/tmdb-0.5.0.mosaune.zip": providerCatalogueExample, "packages/tmdb-0.6.0.mosaune.zip": providerDiscoveryExample}
 	files["packages/tmdb-0.7.0.mosaune.zip"] = providerTransportExample
 	files["packages/tmdb-0.8.0.mosaune.zip"] = providerIdentifiersExample
+	for _, r := range officialReleases() {
+		files[r.path] = r.raw
+	}
 	for _, p := range append(screenPackages(), screenExamplePackage()) {
 		files[screenArchivePath(p)] = screenArchive(p)
 	}

@@ -97,7 +97,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.112 (revue, #9) :** une commande reçue pendant un changement d’adaptateur s’applique à l’adaptateur en service, ou est refusée. **0.0.113 (#10)** : idem pour l’installation, la restauration et le retrait de paquet.
   - **0.0.114, parcours administrateur :** carte, réglages, nouvel accord et restauration sont vérifiés par les routes de l’interface. Un essai dans le navigateur attend le paquet signé officiellement.
   - **À faire :**
-    - signer le paquet officiel (propriétaire) ;
+    - ~~signer le paquet officiel (propriétaire)~~ : fait, 0.9.0 proposé en 0.0.124 ; recette dans l’interface à faire ;
     - retirer le Go propre à TMDB une fois la compatibilité des installations existantes testée.
 - **Lot 2c — MusicBrainz sur l’adaptateur générique (audit du 4 décembre 2026, base 0.0.114).**
 
@@ -140,7 +140,8 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.120 (#15) :** questions tranchées et contrats complétés (sous-domaines de redirection, configuration sans champ, présentation des éditions). Le vrai manifeste s’installe ; la comparaison couvre les pochettes redirigées et la présentation. La 0.0.121 refuse les suffixes publics (liste maintenue, hors ligne) comme portée de redirection.
   - **0.0.122 (préparation de la migration) :** paquet officiel fabriqué et vérifié par l’outil, accepté par l’emplacement MusicBrainz comme mise à jour explicite, testé avec une clé de test. Un composant `music-results` de remplacement bloque la migration ; un composant en pause ou retiré donne un module en pause ; l’accord réseau est demandé ; après un retrait, l’adaptateur intégré ne reprend pas.
   - **0.0.123 (#16, #17) :** les opérations de l’adaptateur intégré sont révoquées à la bascule, sans écriture tardive. Les références de pochettes enregistrées sont converties dans la transaction d’installation. Le composant `music-results` est signalé comme non utilisé après migration ; il n’est pas supprimé.
-  - **À faire :** revue, signature officielle (propriétaire). Ensuite, retrait du code propre à MusicBrainz, après vérification des dépendances et avec un parcours de compatibilité pour les installations non migrées : la migration reste volontaire. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
+  - **0.0.124 :** paquets TMDB 0.9.0 et MusicBrainz 1.0.0 signés par le propriétaire, embarqués et proposés par le dépôt fourni, jamais installés automatiquement. Migration, choix, accords, redémarrage et restauration testés avec les vrais paquets et la seule clé officielle. Instance isolée de recette : `scripts/run-recette.mjs`.
+  - **À faire :** recette dans l’interface avec le propriétaire. Ensuite, retrait du code propre à MusicBrainz, après vérification des dépendances et avec un parcours de compatibilité pour les installations non migrées : la migration reste volontaire. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
 ## Décisions du propriétaire (30 novembre 2026)
 

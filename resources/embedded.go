@@ -42,6 +42,15 @@ var ProviderTransportExample []byte
 //go:embed packages/tmdb-0.8.0.mosaune.zip
 var ProviderIdentifiersExample []byte
 
+// Officially signed releases of the official provider slots on the generic
+// adapter. They are offered, never installed automatically.
+//
+//go:embed packages/tmdb-0.9.0.mosaune.zip
+var OfficialTMDB []byte
+
+//go:embed packages/musicbrainz-1.0.0.mosaune.zip
+var OfficialMusicBrainz []byte
+
 //go:embed theme/default.json
 var DefaultThemeJSON []byte
 

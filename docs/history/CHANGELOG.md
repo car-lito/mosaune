@@ -1,3 +1,17 @@
+## 0.0.124 — paquets officiels TMDB 0.9.0 et MusicBrainz 1.0.0 (E3, lots 2b et 2c)
+
+Refs #3.
+- **Paquets signés.** Le propriétaire a signé avec la clé officielle les deux paquets sur l’adaptateur générique. Ils sont embarqués dans `resources/packages` et proposés par le dépôt « Inclus avec Mosaune ».
+- **Migration volontaire.** Rien ne les installe. Une installation neuve démarre toujours sur TMDB 0.8.0 et l’adaptateur MusicBrainz intégré ; une installation existante ne change pas au démarrage. L’administrateur les installe par l’aperçu et l’installation habituels de chaque emplacement.
+- **Tests avec les vrais paquets** (clé officielle seule, sans clé de test) :
+  - signature, identité, version et démarrage du module ; un octet modifié est refusé ;
+  - fiches du dépôt et téléchargement identique à l’archive ;
+  - aucun changement au démarrage, ni après redémarrage ;
+  - migration des deux emplacements par les routes de l’interface : clé et langue TMDB conservées, choix `music-results` inchangé, accès réseau refusé avant accord, redémarrage, restauration de TMDB 0.8.0 ;
+  - composant `music-results` en pause : MusicBrainz 1.0.0 s’installe en pause.
+- **Recette isolée.** `scripts/run-recette.mjs` lance une instance vide dans `build/recette/<nom>/`, sur son propre port, sans ouvrir `data/`. Parcours : [RECETTE-FOURNISSEURS](../development/RECETTE-FOURNISSEURS.md).
+- **Non inclus :** essai dans l’interface (à faire avec le propriétaire), retrait du code propre à TMDB et MusicBrainz.
+
 ## Après 0.0.123 — préparation de la signature MusicBrainz (sans nouvelle version du serveur)
 
 Refs #3, Refs #17.

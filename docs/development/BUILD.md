@@ -28,6 +28,8 @@ node scripts/run-server.mjs
 
 Le lanceur lit la version courante dans `package.json` et démarre le binaire correspondant. L’API écoute par défaut sur `127.0.0.1:47831`. Ouvrir cette adresse ; conserver le terminal pour le code initial administrateur. Les données sont dans `data/`, ignoré par Git. Arrêter avec Ctrl+C. Le mode secours se lance par `node scripts/run-server.mjs --safe-mode`.
 
+Pour un essai sans toucher `data/`, `node scripts/run-recette.mjs <nom>` démarre une instance vide dans `build/recette/<nom>/` sur le port 47900 ; voir la [recette isolée des fournisseurs](RECETTE-FOURNISSEURS.md).
+
 Sous Windows, les deux raccourcis dans `scripts/windows/` appellent ce même lanceur. Ils ne restent plus bloqués sur un ancien numéro de version. Pour des options avancées (port, fournisseurs, familles initiales, HTTPS), lancer directement le binaire de `build/` avec `-help`. Ne pas utiliser la base d’une installation importante pour expérimenter une migration.
 
 ## Construction propre et Docker

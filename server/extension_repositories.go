@@ -218,7 +218,7 @@ func bundledRepositoryArchive() ([]byte, error) {
 		raw  []byte
 	}{
 		{repositoryIndexFile, index},
-		{"README.md", []byte("# Exemple de dépôt Mosaune\n\nPaquets inclus : thèmes, pages, écrans médias et fournisseur TMDB. Aucun réglage, compte ou secret.\n\nDans un dépôt GitHub public, placez mosaune-repository.json et le dossier packages à la racine. Dans Mosaune 0.0.20 ou plus : Réglages → Extensions → À télécharger → Gérer les dépôts GitHub. Ajoutez l'adresse https://github.com/VOTRE-COMPTE/VOTRE-DEPOT. Laissez la référence vide pour la branche par défaut.\n\nL'empreinte sha256 de chaque fiche est celle du fichier ZIP complet. Ne modifiez pas un paquet sans mettre à jour sa fiche. TMDB reste signé par la clé de développement du projet, sans autoriser d'autres signatures. Les deux versions TMDB ont les mêmes fonctions : elles servent à tester les mises à jour et le retour arrière.\n")},
+		{"README.md", []byte("# Exemple de dépôt Mosaune\n\nPaquets inclus : thèmes, pages, écrans médias et fournisseurs TMDB et MusicBrainz. Aucun réglage, compte ou secret. TMDB 0.9.0 et MusicBrainz 1.0.0 sont les versions officielles sur l'adaptateur générique : les installer est une migration volontaire, jamais automatique.\n\nDans un dépôt GitHub public, placez mosaune-repository.json et le dossier packages à la racine. Dans Mosaune 0.0.20 ou plus : Réglages → Extensions → À télécharger → Gérer les dépôts GitHub. Ajoutez l'adresse https://github.com/VOTRE-COMPTE/VOTRE-DEPOT. Laissez la référence vide pour la branche par défaut.\n\nL'empreinte sha256 de chaque fiche est celle du fichier ZIP complet. Ne modifiez pas un paquet sans mettre à jour sa fiche. TMDB reste signé par la clé de développement du projet, sans autoriser d'autres signatures. Les deux versions TMDB ont les mêmes fonctions : elles servent à tester les mises à jour et le retour arrière.\n")},
 		{"packages/ambre.mosaune.zip", bundledThemeArchive()},
 		{"packages/salon.mosaune.zip", uiExampleArchive()},
 		{"packages/tmdb-0.4.0.mosaune.zip", providerExample},
@@ -227,6 +227,12 @@ func bundledRepositoryArchive() ([]byte, error) {
 		{"packages/tmdb-0.6.0.mosaune.zip", providerDiscoveryExample},
 		{"packages/tmdb-0.7.0.mosaune.zip", providerTransportExample},
 		{"packages/tmdb-0.8.0.mosaune.zip", providerIdentifiersExample},
+	}
+	for _, r := range officialReleases() {
+		files = append(files, struct {
+			name string
+			raw  []byte
+		}{r.path, r.raw})
 	}
 	for _, p := range append(screenPackages(), screenExamplePackage()) {
 		files = append(files, struct {
@@ -268,6 +274,14 @@ func bundledRepository() extensionRepository {
 		}
 		m := p.Manifest
 		entries = append(entries, repositoryEntry{ID: m.Descriptor.ID, Name: m.Name, Publisher: m.Publisher, Description: m.Description, Version: m.Descriptor.Version, Kind: "provider", MinCore: m.MinCore, Path: "packages/tmdb-" + m.Descriptor.Version + ".mosaune.zip", SHA256: packageformat.Hash(raw)})
+	}
+	for _, r := range officialReleases() {
+		p, err := r.parse()
+		if err != nil {
+			continue
+		}
+		m := p.Manifest
+		entries = append(entries, repositoryEntry{ID: m.Descriptor.ID, Name: m.Name, Publisher: m.Publisher, Description: m.Description, Version: m.Descriptor.Version, Kind: "provider", MinCore: m.MinCore, Path: r.path, SHA256: packageformat.Hash(r.raw)})
 	}
 	return extensionRepository{ID: bundledRepositoryID, Bundled: true, Index: repositoryIndex{Schema: 1, Name: "Inclus avec Mosaune", Packages: entries}}
 }
@@ -338,6 +352,11 @@ func (c *catalog) repositoryPackage(ctx context.Context, repo extensionRepositor
 			raw = providerCatalogueExample
 		case "packages/tmdb-0.4.1.mosaune.zip":
 			raw = providerUpdateExample
+		}
+		for _, r := range officialReleases() {
+			if r.path == entry.Path {
+				raw = r.raw
+			}
 		}
 	} else {
 		limit := int64(extensionLimit)
