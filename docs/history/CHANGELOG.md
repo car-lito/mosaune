@@ -1,3 +1,19 @@
+## 0.0.127 — formulaires des fournisseurs synchronisés après installation (E3)
+
+Refs #21, Refs #3.
+- **Défaut corrigé.** Après l’installation d’un paquet fournisseur (dépôt ou import), un formulaire déjà ouvert ailleurs (rubrique Métadonnées) gardait l’ancien accord, l’ancien schéma et leurs révisions. Le serveur refusait déjà l’enregistrement (400 ou 409) : aucun accès n’était rétabli.
+- **Notification.** Les deux parcours d’installation préviennent maintenant les formulaires des fournisseurs, comme le faisaient déjà la restauration et le retrait.
+- **Saisies préservées.** Un formulaire intact se recharge seul. S’il contient des modifications non enregistrées, il les garde et demande un rechargement. Les cases d’accès comptent désormais comme modifications. Un changement reçu pendant une opération du formulaire est traité à la fin de celle-ci, plus ignoré.
+- **Chargement cohérent.** Réglages et accès sont lus puis affichés ensemble. Une réponse tardive, ou destinée à un autre fournisseur, est ignorée. Enregistrer les réglages garde les cases d’accès non enregistrées, et inversement. Après un refus, « Recharger les accès » relit l’état actuel.
+- **Libellé.** Les paquets signés par la clé officielle affichent « Clé officielle Mosaune » au lieu de « Clé de développement Mosaune ». Clé et signatures inchangées.
+- **Tests.**
+  - Logique : `outsideSettingsChange` (notice propre ignorée, notice pendant une opération différée).
+  - Navigateur, instance isolée, rubrique Métadonnées ouverte avant installation :
+    - dépôt, formulaire intact : rechargé, accord décoché ;
+    - import, case d’accès modifiée : choix gardé et avertissement ; enregistrement refusé (400) ; « Recharger les accès » affiche l’état réel ;
+    - dépôt, langue modifiée : valeur gardée et avertissement.
+  - Non essayés dans le navigateur : modification pendant le chargement, changement de propriétaire du formulaire.
+
 ## 0.0.126 — retours de la recette des fournisseurs (E3)
 
 Refs #3. Constatés pendant la recette isolée de la 0.0.125 (étape 4).

@@ -1,7 +1,7 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {accountRequest} from './accounts';
- import {outsideSettingsChange,arrivingSettings} from './provider-management';
+ import {outsideSettingsChange,arrivingSettings,PROVIDER_SETTINGS_EVENT} from './provider-management';
  export let id:string;export let token:string;export let refresh:()=>Promise<void>;
  type Field={id:string;label:string;type:'text'|'secret'|'boolean'|'select';help?:string;minLength?:number;maxLength?:number;options?:{value:string;label:string}[]};
  type Configuration={revision:number;schema:{version:number;title:string;description:string;instructions?:string[];links?:{label:string;url:string}[];fields:Field[]};values:Record<string,string|boolean>;secretsConfigured:Record<string,boolean>;services:{name:string;label:string;description:string}[];authorizationsManaged?:boolean};
@@ -9,39 +9,74 @@
  type Access={revision:number;requested:Service[];granted:Service[]};
  let access:Access|null=null;let accessChoices:Record<string,boolean>={};let accessError='';let accessMessage='';
  let config:Configuration|null=null;let values:Record<string,string|boolean>={};let busy=false;let error='';let message='';let clearing='';
- // dirty: unsaved edits that an outside change must not silently overwrite.
- // stale: settings changed elsewhere (other form, package update) since load.
- let dirty=false;let stale=false;let mounted=false;let loadedId='';let generation=0;
+ // dirty: unsaved settings values; accessDirty: unsaved access checkboxes.
+ // Neither may be silently overwritten by an outside change (#21).
+ // stale: settings or access changed elsewhere (other form, package
+ // installation) since load. pending: a notice received while busy.
+ let dirty=false;let accessDirty=false;let stale=false;let pending=false;let own=false;let mounted=false;let loadedId='';let generation=0;
  $: route='extensions/'+encodeURIComponent(id)+'/configuration';
- async function loadAccess(){access=await accountRequest(token,'extensions/'+encodeURIComponent(id)+'/authorizations');accessChoices={};for(const service of access!.requested)for(const op of service.operations)accessChoices[service.name+'/'+op]=access!.granted.some(s=>s.name===service.name&&s.operations.includes(op));}
- async function load(automatic=false){const request=++generation;const next:Configuration=await accountRequest(token,route);if(request!==generation)return;if(arrivingSettings({automatic,dirty})==='warn'){stale=true;return;}config=next;values={...next.values};dirty=false;stale=false;if(next.authorizationsManaged)try{await loadAccess();accessError='';}catch(e){accessError=e instanceof Error?e.message:'Accès indisponibles.';}}
+ function choicesFor(a:Access){const choices:Record<string,boolean>={};for(const service of a.requested)for(const op of service.operations)choices[service.name+'/'+op]=a.granted.some(s=>s.name===service.name&&s.operations.includes(op));return choices;}
+ // Settings and access are read together, then applied together: a new
+ // schema is never shown with the previous access, and a response for an
+ // older load or another owner is discarded.
+ // explicit: the administrator asked, everything is replaced. automatic: an
+ // outside notice; any unsaved edit wins and the form only warns.
+ // settings / access: after this form saved one part, only that part is read
+ // again, so unsaved edits of the other part are kept.
+ async function load(kind:'explicit'|'automatic'|'settings'|'access'='explicit'){
+  const request=++generation;const owner=id;const base=route;
+  const next:Configuration|null=kind==='access'?null:await accountRequest(token,base);
+  const managed=next?next.authorizationsManaged:config?.authorizationsManaged;
+  let nextAccess:Access|null=null;let nextAccessError='';const readAccess=!!managed&&!(kind==='settings'&&accessDirty);
+  if(readAccess)try{nextAccess=await accountRequest(token,'extensions/'+encodeURIComponent(owner)+'/authorizations');}catch(e){nextAccessError=e instanceof Error?e.message:'Accès indisponibles.';}
+  if(request!==generation||owner!==id||!mounted)return;
+  if(arrivingSettings({automatic:kind==='automatic',dirty:dirty||accessDirty})==='warn'){stale=true;return;}
+  if(next){config=next;values={...next.values};dirty=false;}
+  if(kind!=='settings'&&kind!=='access')stale=false;
+  if(readAccess){access=nextAccess;accessChoices=nextAccess?choicesFor(nextAccess):{};accessDirty=false;accessError=nextAccessError;}
+  else if(next&&!next.authorizationsManaged){access=null;accessChoices={};accessDirty=false;}
+ }
  function edit(field:string,value:string|boolean){values[field]=value;dirty=true;}
+ function choose(key:string,value:boolean){accessChoices[key]=value;accessDirty=true;}
  // A new owner (other provider or package) gets a fresh form, never the old one.
- $: if(mounted&&id!==loadedId){loadedId=id;config=null;access=null;values={};clearing='';message='';error='';void load().catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');}
+ $: if(mounted&&id!==loadedId){loadedId=id;config=null;access=null;values={};accessChoices={};dirty=false;accessDirty=false;stale=false;clearing='';message='';error='';accessError='';accessMessage='';void load().catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');}
  function outsideChange(){
-  const action=outsideSettingsChange({busy,dirty});
-  if(action==='warn')stale=true;
-  else if(action==='reload')void load(true).catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');
+  const action=outsideSettingsChange({busy,dirty:dirty||accessDirty,own});
+  if(action==='defer')pending=true;
+  else if(action==='warn')stale=true;
+  else if(action==='reload')void load('automatic').catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');
  }
- async function reloadAccess(){if(busy)return;busy=true;accessError='';accessMessage='';try{await loadAccess();}catch(e){accessError=e instanceof Error?e.message:'Accès indisponibles.';}finally{busy=false;}}
+ // Runs an operation of this form; a notice received meanwhile is handled
+ // once it is done (reload if still clean, otherwise warn).
+ async function exclusive(action:()=>Promise<void>){
+  busy=true;pending=false;
+  try{await action();}finally{busy=false;if(pending){pending=false;outsideChange();}}
+ }
+ function notifyOthers(){own=true;try{window.dispatchEvent(new Event(PROVIDER_SETTINGS_EVENT));}finally{own=false;}}
+ // After a refusal (409: changed elsewhere), settings and access are read
+ // again together; the explicit reload replaces the unsaved choices.
+ async function reloadAccess(){if(busy)return;accessMessage='';await exclusive(async()=>{try{await load(dirty?'access':'explicit');}catch(e){accessError=e instanceof Error?e.message:'Accès indisponibles.';}});}
  async function saveAccess(){
-  if(busy||!access)return;busy=true;accessError='';accessMessage='';
-  const granted=access.requested.map(s=>({name:s.name,operations:s.operations.filter(op=>accessChoices[s.name+'/'+op])})).filter(s=>s.operations.length);
-  try{await accountRequest(token,'extensions/'+encodeURIComponent(id)+'/authorizations','PUT',{revision:access.revision,granted});await loadAccess();window.dispatchEvent(new Event('mosaune-provider-settings'));accessMessage=granted.length?'Autorisations enregistrées.':'Accès retiré. Les recherches en cours ont été arrêtées.';void refresh().catch(()=>{});}catch(e){accessError=e instanceof Error?e.message:'Autorisations non enregistrées.';}finally{busy=false;}
+  if(busy||!access)return;accessError='';accessMessage='';
+  const current=access;
+  const granted=current.requested.map(s=>({name:s.name,operations:s.operations.filter(op=>accessChoices[s.name+'/'+op])})).filter(s=>s.operations.length);
+  await exclusive(async()=>{try{await accountRequest(token,'extensions/'+encodeURIComponent(id)+'/authorizations','PUT',{revision:current.revision,granted});accessDirty=false;await load('access');notifyOthers();accessMessage=granted.length?'Autorisations enregistrées.':'Accès retiré. Les recherches en cours ont été arrêtées.';void refresh().catch(()=>{});}catch(e){accessError=e instanceof Error?e.message:'Autorisations non enregistrées.';}});
  }
- async function reload(){if(busy)return;busy=true;error='';try{await load();clearing='';message='Réglages actualisés.';}catch(e){error=e instanceof Error?e.message:'Actualisation impossible.';}finally{busy=false;}}
- onMount(()=>{mounted=true;window.addEventListener('mosaune-provider-settings',outsideChange);return()=>{mounted=false;generation++;window.removeEventListener('mosaune-provider-settings',outsideChange);};});
+ async function reload(){if(busy)return;error='';await exclusive(async()=>{try{await load();clearing='';message='Réglages actualisés.';}catch(e){error=e instanceof Error?e.message:'Actualisation impossible.';}});}
+ onMount(()=>{mounted=true;window.addEventListener(PROVIDER_SETTINGS_EVENT,outsideChange);return()=>{mounted=false;generation++;window.removeEventListener(PROVIDER_SETTINGS_EVENT,outsideChange);};});
  async function save(clearSecrets:string[]=[]){
-  if(busy||!config)return;busy=true;error='';message='';
+  if(busy||!config)return;error='';message='';
+  const current=config;
   const changes:Record<string,string|boolean>={};
-  if(!clearSecrets.length)for(const field of config.schema.fields){const value=values[field.id];if(value!==undefined&&(field.type!=='secret'||value!==''))changes[field.id]=value;}
-  try{
-   await accountRequest(token,route,'PUT',{values:changes,clearSecrets,revision:config.revision});
-   values={};clearing='';await load();window.dispatchEvent(new Event('mosaune-provider-settings'));message=clearSecrets.length?'Clé retirée. Les fiches déjà enregistrées restent disponibles.':'Réglages enregistrés.';
+  if(!clearSecrets.length)for(const field of current.schema.fields){const value=values[field.id];if(value!==undefined&&(field.type!=='secret'||value!==''))changes[field.id]=value;}
+  await exclusive(async()=>{try{
+   await accountRequest(token,route,'PUT',{values:changes,clearSecrets,revision:current.revision});
+   // Unsaved access choices stay as they are (load 'settings').
+   values={};clearing='';await load('settings');notifyOthers();message=clearSecrets.length?'Clé retirée. Les fiches déjà enregistrées restent disponibles.':'Réglages enregistrés.';
    // Library refresh is independent: an unavailable listing must not turn a
    // successful credential save into a misleading save error.
    void refresh().catch(()=>{});
-  }catch(e){error=e instanceof Error?e.message:'Enregistrement impossible.';}finally{busy=false;}
+  }catch(e){error=e instanceof Error?e.message:'Enregistrement impossible.';}});
  }
 </script>
 <section class="extension-configuration" aria-busy={busy}>
@@ -72,7 +107,7 @@
    {#if config.authorizationsManaged}
     {#if access}<form onsubmit={e=>{e.preventDefault();void saveAccess();}}>
      {#each access.requested as service}{#each service.operations as op}
-      <label class="extension-config-check"><input type="checkbox" checked={accessChoices[service.name+'/'+op]??false} onchange={e=>accessChoices[service.name+'/'+op]=e.currentTarget.checked} disabled={busy}/>Autoriser : {config.services.find(s=>s.name===service.name)?.label??service.name}{service.operations.length>1?' · '+op:''}</label>
+      <label class="extension-config-check"><input type="checkbox" checked={accessChoices[service.name+'/'+op]??false} onchange={e=>choose(service.name+'/'+op,e.currentTarget.checked)} disabled={busy}/>Autoriser : {config.services.find(s=>s.name===service.name)?.label??service.name}{service.operations.length>1?' · '+op:''}</label>
      {/each}{/each}
      <p>Une mise à jour ne peut pas s’accorder de nouveaux accès. Ce choix s’applique à tous les comptes sur ce serveur.</p>
      <button class="secondary" disabled={busy}>Enregistrer les accès</button>

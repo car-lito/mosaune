@@ -57,7 +57,7 @@ func (p *tmdbProvider) parseProviderPackage(raw []byte) (packageformat.Package, 
 	pack, _, err := p.packageHost().parse(raw)
 	return pack, err
 }
-func (p *tmdbProvider) packageSigner() string          { return "Clé de développement Mosaune" }
+func (p *tmdbProvider) packageSigner() string          { return "Clé officielle Mosaune" }
 func (p *tmdbProvider) repositoryPackageIDs() []string { return []string{tmdbConfigurationOwner} }
 func (p *tmdbProvider) rollbackPackage(ctx context.Context, current, previous string) error {
 	pack, err := p.packageHost().previousPackage(ctx, previous)

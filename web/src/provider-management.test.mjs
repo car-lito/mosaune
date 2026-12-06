@@ -16,8 +16,13 @@ test('an outside settings change reloads a clean form but never overwrites unsav
  assert.equal(outsideSettingsChange({busy:false,dirty:false}),'reload');
  assert.equal(outsideSettingsChange({busy:false,dirty:true}),'warn');
  // The form that saved is busy and already reloaded its own state.
- assert.equal(outsideSettingsChange({busy:true,dirty:true}),'ignore');
- assert.equal(outsideSettingsChange({busy:true,dirty:false}),'ignore');
+ // The form's own notice (it already reloaded) is ignored.
+ assert.equal(outsideSettingsChange({busy:true,dirty:false,own:true}),'ignore');
+ assert.equal(outsideSettingsChange({busy:false,dirty:true,own:true}),'ignore');
+ // A notice from elsewhere while busy (an installation during a save) is
+ // deferred, never dropped (#21).
+ assert.equal(outsideSettingsChange({busy:true,dirty:true}),'defer');
+ assert.equal(outsideSettingsChange({busy:true,dirty:false}),'defer');
 });
 
 test('edits typed while an automatic reload is in flight survive its response',()=>{

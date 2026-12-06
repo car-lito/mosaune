@@ -1,5 +1,5 @@
 <script lang="ts">
- import {providerPackageRoute,newProviderPackageRoute,providerPackagePreviewText,NEW_PROVIDER,type ProviderManagement} from './provider-management';
+ import {providerPackageRoute,newProviderPackageRoute,providerPackagePreviewText,providerSettingsChanged,NEW_PROVIDER,type ProviderManagement} from './provider-management';
  export let token:string;export let managers:ProviderManagement[];export let installed:(id:string)=>Promise<void>;
  let providerId=NEW_PROVIDER;
  $: if(providerId!==NEW_PROVIDER&&!managers.some(p=>p.id===providerId)){providerId=NEW_PROVIDER;preview=null;file=null;if(input)input.value='';}
@@ -11,7 +11,7 @@
  function route(action:'preview'|'install'){return providerId===NEW_PROVIDER?newProviderPackageRoute(action):providerPackageRoute(providerId,action)}
  async function upload(action:'preview'|'install'){if(!file)throw Error('Choisissez un paquet.');const r=await fetch('/api/v1/'+route(action),{method:'POST',headers:{'Content-Type':'application/zip','X-Mosaune-Token':token,'X-Mosaune-Package-Checksum':preview?.package.checksum??'','X-Mosaune-Previous-Checksum':preview?.previousChecksum??''},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Paquet non accepté.');return data;}
  async function inspect(){file=input.files?.[0]??null;preview=null;error='';if(!file)return;if(file.size>9*1024*1024){error='Le paquet doit faire moins de 9 Mio.';file=null;return}busy=true;try{preview=await upload('preview')}catch(e){error=e instanceof Error?e.message:'Vérification impossible.'}finally{busy=false}}
- async function install(){if(busy||!preview)return;busy=true;error='';try{const id=providerId===NEW_PROVIDER?preview.provider:providerId;await upload('install');preview=null;file=null;input.value='';await installed(id)}catch(e){error=e instanceof Error?e.message:'Installation impossible.'}finally{busy=false}}
+ async function install(){if(busy||!preview)return;busy=true;error='';try{const id=providerId===NEW_PROVIDER?preview.provider:providerId;await upload('install');providerSettingsChanged();preview=null;file=null;input.value='';await installed(id)}catch(e){error=e instanceof Error?e.message:'Installation impossible.'}finally{busy=false}}
 </script>
 <section class="extension-import provider-package-import" aria-busy={busy}>
  <span class="eyebrow">LES FOURNISSEURS</span><h3>Installer un fournisseur</h3>

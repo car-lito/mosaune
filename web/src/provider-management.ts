@@ -19,9 +19,17 @@ export function providerSettingsView(p:{configurationOwner?:string;requiresCrede
 }
 // What an open settings form does when its settings changed elsewhere: its own
 // save is already reloaded, unsaved edits are never overwritten silently.
-export function outsideSettingsChange(s:{busy:boolean;dirty:boolean}):'ignore'|'warn'|'reload'{
- return s.busy?'ignore':s.dirty?'warn':'reload';
+// own: the notice comes from this form's own save (already reloaded). A notice
+// from elsewhere (another form, a package installation) while this form is
+// busy is deferred until it is idle, never dropped (#21). dirty covers every
+// unsaved edit, settings values and access checkboxes alike.
+export function outsideSettingsChange(s:{busy:boolean;dirty:boolean;own?:boolean}):'ignore'|'defer'|'warn'|'reload'{
+ return s.own?'ignore':s.busy?'defer':s.dirty?'warn':'reload';
 }
+// Provider forms still mounted elsewhere (Métadonnées, cards) reload their
+// schema, services and access after an installation, by repository or import.
+export const PROVIDER_SETTINGS_EVENT='mosaune-provider-settings';
+export function providerSettingsChanged(){window.dispatchEvent(new Event(PROVIDER_SETTINGS_EVENT));}
 // What a reload does when its response arrives. An automatic reload started on
 // a clean form, but the administrator may have typed while it was in flight:
 // those edits win, and the form only warns. An explicit reload replaces them.

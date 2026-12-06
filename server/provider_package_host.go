@@ -27,7 +27,7 @@ type trustedKey struct {
 var errProviderPackageChanged = errors.New("L’installation a changé. Vérifiez de nouveau le paquet.")
 
 func officialProviderKeys() []trustedKey {
-	return []trustedKey{{Label: "Clé de développement Mosaune", Key: trustedProviderKey()}}
+	return []trustedKey{{Label: "Clé officielle Mosaune", Key: trustedProviderKey()}}
 }
 
 // providerPackageHost is the generic part of provider package management:
