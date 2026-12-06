@@ -30,8 +30,9 @@ test('invalid presentation falls back without injecting CSS; labels remain text,
  assert.equal(resolvePresentation({version:1,label:'<b>Jeu</b>'},fallback).label,'<b>Jeu</b>');
 });
 
-// Search fields are not identity fields: browsers and password managers must
-// not offer addresses or aliases there (recette 0.0.125).
+// Search fields declare themselves as such and opt out of autofill. This
+// checks the markup only: it does not prove that a given browser (Brave's
+// e-mail alias hint, #20) stops suggesting there.
 test('search fields opt out of autofill and identity suggestions',async()=>{
  const {readFileSync}=await import('node:fs');
  for(const screen of ['SearchBox.svelte','Discovery.svelte']){
