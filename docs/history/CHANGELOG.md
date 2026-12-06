@@ -1,3 +1,17 @@
+## 0.0.128 — suggestion d’alias e-mail de Brave sur la recherche (#20)
+
+Refs #20, Refs #3.
+- **Origine identifiée.** Les champs de clé des connecteurs de téléchargement (`type=password`, `autocomplete=new-password`) étaient hors de tout formulaire et présents, cachés, sur chaque page. Chromium regroupe les champs hors formulaire en un formulaire implicite. Une clé « nouveau mot de passe » le fait prendre pour une inscription. Le seul champ texte visible hors formulaire, la recherche, devient son « identifiant ». Brave ajoute alors « Nouvel alias d’adresse e-mail » à un tel champ, d’après `AddEmailAliasSuggestsion` dans brave-core : `autocomplete="off"` et `type="search"` n’y changent rien.
+- **Preuve dans Brave**, avec des pages minimales locales :
+  - recherche + clé cachée hors formulaire : bulle ;
+  - recherche seule : rien ;
+  - clé dans son propre formulaire : rien.
+- **Correction.** L’adresse et la clé de chaque connecteur ont chacune leur propre formulaire, la clé seule dans le sien. La mise en page est inchangée (`display:contents`) et la touche Entrée n’envoie rien. Les attributs de recherche ajoutés en 0.0.126 restent.
+- **Tests.**
+  - Structure : `acquisition.test.mjs` vérifie que la clé est seule dans son formulaire.
+  - Navigateur (Chromium intégré) : aucun champ de mot de passe hors formulaire sur la page, mise en page des connecteurs inchangée.
+  - **Non vérifié dans Brave sur Mosaune** : une page reproduisant la nouvelle structure attend l’essai du propriétaire.
+
 ## 0.0.127 — formulaires des fournisseurs synchronisés après installation (E3)
 
 Refs #21, Refs #3.

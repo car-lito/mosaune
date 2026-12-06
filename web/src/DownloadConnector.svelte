@@ -31,9 +31,14 @@
  {#if !labels}<p class="playback-error" role="alert">Ce connecteur annonce un type de médias inconnu. Mettez à jour Mosaune ou le composant de demandes.</p>
  {:else if config.form}
  {#if config.form.instructions.length}<details class="download-guide"><summary>Configurer {name}</summary><ol>{#each config.form.instructions as instruction}<li>{instruction}</li>{/each}</ol></details>{/if}
+ <!-- Each field has its own form, the key alone in its own. Outside any form,
+      browsers group the key with the other formless fields of the page (the
+      search box), treat that group as a sign-up form and offer identity
+      suggestions there (#20). With the address in the same form, the address
+      could be taken for the identifier. -->
  <div class="download-fields">
   {#each config.form.fields.filter(f=>f.binding==='url'||f.binding==='key') as field (field.binding)}
-   <label>{field.label}<input type={field.binding==='key'?'password':'url'} value={field.binding==='key'?config.key:config.url} oninput={e=>{if(field.binding==='key')config.key=e.currentTarget.value;else config.url=e.currentTarget.value;}} disabled={busy} maxlength={field.maxLength} placeholder={field.binding==='key'&&config.configured?'Déjà enregistrée · laisser vide pour la garder':field.placeholder} autocomplete={field.binding==='key'?'new-password':'off'}/>{#if field.help}<small>{field.help}</small>{/if}</label>
+   <form class="download-field-form" onsubmit={e=>e.preventDefault()}><label>{field.label}<input type={field.binding==='key'?'password':'url'} value={field.binding==='key'?config.key:config.url} oninput={e=>{if(field.binding==='key')config.key=e.currentTarget.value;else config.url=e.currentTarget.value;}} disabled={busy} maxlength={field.maxLength} placeholder={field.binding==='key'&&config.configured?'Déjà enregistrée · laisser vide pour la garder':field.placeholder} autocomplete={field.binding==='key'?'new-password':'off'}/>{#if field.help}<small>{field.help}</small>{/if}</label></form>
   {/each}
  </div>
  <button class="secondary" disabled={busy||!config.url} onclick={test}>{busy?'Patientez…':'Tester la connexion'}</button>
