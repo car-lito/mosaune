@@ -36,6 +36,11 @@ const maxProviderRedirects = 5
 type providerHTTPStatusError struct{ Status int }
 
 func (e *providerHTTPStatusError) Error() string {
+	// A busy or limiting source asks to retry later: say so, whatever the
+	// provider (the built-in MusicBrainz adapter did, the generic one did not).
+	if e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable {
+		return fmt.Sprintf("Source momentanément surchargée (HTTP %d). Réessayez dans quelques instants.", e.Status)
+	}
 	return fmt.Sprintf("Source indisponible (HTTP %d).", e.Status)
 }
 

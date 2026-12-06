@@ -29,3 +29,18 @@ test('invalid presentation falls back without injecting CSS; labels remain text,
  for(const bad of [null,{}, {version:2,label:'Jeu'},{version:1,label:'\nFilm'},{version:1,label:'x'.repeat(41)},{version:1,label:'Jeu',keywords:['1','2','3','4']},...['1; background:url(x)',0,Infinity,NaN,4].map(aspectRatio=>({version:1,label:'Jeu',preview:{aspectRatio,shape:'rectangle',fit:'cover'}})),{version:1,label:'Acteur',preview:{aspectRatio:2,shape:'circle',fit:'cover'}}])assert.deepEqual(resolvePresentation(bad,fallback),fallback);
  assert.equal(resolvePresentation({version:1,label:'<b>Jeu</b>'},fallback).label,'<b>Jeu</b>');
 });
+
+// Search fields are not identity fields: browsers and password managers must
+// not offer addresses or aliases there (recette 0.0.125).
+test('search fields opt out of autofill and identity suggestions',async()=>{
+ const {readFileSync}=await import('node:fs');
+ for(const screen of ['SearchBox.svelte','Discovery.svelte']){
+  const source=readFileSync(new URL('./'+screen,import.meta.url),'utf8');
+  const input=source.match(/<input[^>]*bind:value=\{query\}[^>]*>/)?.[0]??'';
+  assert.match(input,/type="search"/,screen);
+  assert.match(input,/autocomplete="off"/,screen);
+  assert.match(input,/data-protonpass-ignore="true"/,screen);
+ }
+ const css=readFileSync(new URL('./experience.css',import.meta.url),'utf8');
+ assert.match(css,/\.global-search input::-webkit-search-cancel-button[^{]*\{[^}]*display:none/);
+});

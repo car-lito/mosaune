@@ -1,3 +1,9 @@
+## 0.0.126 — retours de la recette des fournisseurs (E3)
+
+Refs #3. Constatés pendant la recette isolée de la 0.0.125 (étape 4).
+- **Recherche et gestionnaires de mots de passe.** Le champ de recherche principal n’était pas déclaré comme recherche. Une extension de mots de passe y proposait un alias d’adresse e-mail. Ce champ et celui de la découverte sont maintenant de type recherche, sans remplissage automatique, avec les attributs d’exclusion reconnus par les gestionnaires courants. Le bouton d’effacement natif est masqué au profit du bouton existant.
+- **Source surchargée.** MusicBrainz répondait `503` à toutes les recherches (« web server is currently busy », délestage de sa recherche), indépendamment de Mosaune. Le message générique devient « Source momentanément surchargée (HTTP 503). Réessayez dans quelques instants. » pour `429` et `503`, sans nom de fournisseur. Les autres codes gardent « Source indisponible ».
+
 ## 0.0.125 — aperçu des paquets fournisseurs : activation et accord (E3)
 
 Refs #19, Refs #3.

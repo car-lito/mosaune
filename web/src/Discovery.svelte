@@ -82,7 +82,7 @@
   {#if tab === 'suggestions' || tab === 'search'}
     <form class="discovery-form" onsubmit={event => { event.preventDefault(); void browse(); }}>
       <div class="discovery-filters"><label>Univers<select bind:value={kind} disabled={busy} onchange={reset}>{#if kinds.includes('films')}<option value="films">Films</option>{/if}{#if kinds.includes('series')}<option value="series">Séries</option>{/if}</select></label><label>Fournisseur<select bind:value={provider} disabled={busy} onchange={reset}>{#each compatible as p}<option value={p.id}>{p.name}</option>{/each}</select></label></div>
-      {#if tab === 'search'}<label class="discovery-query">Un titre, même absent de votre serveur<input type="search" bind:value={query} minlength="2" maxlength="250" placeholder="Iron Man, Avengers…" required disabled={busy}/></label>
+      {#if tab === 'search'}<label class="discovery-query">Un titre, même absent de votre serveur<input type="search" autocomplete="off" data-form-type="other" data-protonpass-ignore="true" data-lpignore="true" data-1p-ignore data-bwignore bind:value={query} minlength="2" maxlength="250" placeholder="Iron Man, Avengers…" required disabled={busy}/></label>
       {:else}<label class="discovery-query">Votre point de départ<select bind:value={seed} disabled={busy || !seeds.length} onchange={reset}>{#each seeds as work}<option value={work.id}>{work.metadata.title}{work.favorite ? ' · Favori' : work.watched ? ' · Déjà regardé' : ' · Votre collection / sélection'}</option>{/each}</select></label>{/if}
       <button class="primary" disabled={busy || !configured || (tab === 'suggestions' && !seed)}>{busy ? 'Patientez…' : tab === 'search' ? 'Rechercher' : 'Trouver des suggestions'}</button>
     </form>
