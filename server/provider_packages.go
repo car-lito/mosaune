@@ -143,6 +143,15 @@ func (p *tmdbProvider) effectiveEngine(ctx context.Context) (*runtime.Engine, er
 	return nil, errors.New("Le paquet TMDB est absent. Réinstallez-le depuis le catalogue des extensions.")
 }
 
+// packageActivation predicts the installation's activation (an update keeps
+// the current state) for the preview.
+func (p *tmdbProvider) packageActivation(ctx context.Context) (bool, error) {
+	p.extension.mu.Lock()
+	enabled := p.extension.enabled
+	p.extension.mu.Unlock()
+	return p.packageHost().activation(ctx, func(exists bool) bool { return exists && enabled })
+}
+
 // Installation is serialized with activation and calls. Preparation happens
 // before the single atomic replacement; no failed candidate changes the DB.
 func (p *tmdbProvider) installPackage(ctx context.Context, pack packageformat.Package, expected string, rollback bool) error {

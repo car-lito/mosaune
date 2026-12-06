@@ -40,6 +40,20 @@ export function providerRoute(id:string, action:'state'|'runtime'):string {
 export function providerPackageRoute(id:string, action?:'preview'|'install'|'rollback'):string {
  return 'provider-packages/'+encodeURIComponent(id)+(action?'/'+action:'');
 }
+// What a verified provider package preview announces. Activation, a previous
+// package and network consent are separate facts reported by the server:
+// none is inferred from another (#19). activeAfterInstall is absent when the
+// server cannot tell; then no state is promised.
+export type ProviderPackagePreviewFacts={previousVersion?:string;consentNeeded?:boolean;activeAfterInstall?:boolean};
+export function providerPackagePreviewText(p:ProviderPackagePreviewFacts):{activation:string;consent:string;restore:string}{
+ const update=!!p.previousVersion;
+ const activation=p.activeAfterInstall===true?(update?'Le fournisseur est actif et le restera après cette mise à jour.':'Le fournisseur restera actif après l’installation, avec ses choix actuels.')
+  :p.activeAfterInstall===false?(update?'Le fournisseur est désactivé et le restera après cette mise à jour. Vous pourrez l’activer depuis sa fiche.':'Le fournisseur sera installé désactivé. Vous pourrez l’activer depuis sa fiche.')
+  :(update?'Une mise à jour conserve l’état actif ou désactivé du fournisseur.':'L’état du fournisseur après installation sera indiqué sur sa fiche.');
+ const consent=p.consentNeeded?'Ce paquet demande un accès en ligne qui n’est pas encore autorisé. Après l’installation, le fournisseur restera sans consultation en ligne jusqu’à votre accord dans ses réglages, rubrique « Accès du module ».':'';
+ const restore=update?'Si le nouveau module ne démarre pas, la version actuelle reste en place. Après réussite, elle reste disponible pour restauration.':'';
+ return {activation,consent,restore};
+}
 // A provider unknown to the server: its signed package names it (generic adapter).
 export const NEW_PROVIDER='';
 export function newProviderPackageRoute(action:'preview'|'install'):string {

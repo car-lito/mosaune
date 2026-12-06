@@ -55,3 +55,35 @@ test('all provider actions address the selected adapter without interpreting pat
  assert.equal(newProviderPackageRoute('preview'),'provider-package-installs/preview');
  assert.equal(newProviderPackageRoute('install'),'provider-package-installs/install');
 });
+
+// #19: the screens render the facts of real previews (the server test checks
+// the same cases): activation, previous package and consent are separate.
+test('provider package previews announce the activation and consent the server reports',async()=>{
+ const {providerPackagePreviewText}=await import('./provider-management.ts');
+ const {cases}=JSON.parse(readFileSync(new URL('./provider-package-previews.json',import.meta.url),'utf8'));
+ const migration=providerPackagePreviewText(cases['bundled-migration-active']);
+ assert.match(migration.activation,/restera actif/);
+ assert.doesNotMatch(migration.activation,/désactivé/);
+ assert.match(migration.consent,/accès en ligne qui n’est pas encore autorisé/);
+ assert.equal(migration.restore,'');
+ const paused=providerPackagePreviewText(cases['bundled-migration-paused']);
+ assert.match(paused.activation,/installé désactivé/);
+ assert.notEqual(paused.consent,'');
+ const update=providerPackagePreviewText(cases['update-active']);
+ assert.match(update.activation,/actif et le restera/);
+ assert.match(update.restore,/restauration/);
+ assert.notEqual(update.consent,'');
+ const fresh=providerPackagePreviewText(cases['new-provider']);
+ assert.match(fresh.activation,/installé désactivé/);
+ assert.notEqual(fresh.consent,'');
+ // No consent asked: no warning. Unknown activation: no state promised.
+ assert.equal(providerPackagePreviewText({previousVersion:'1.0.0',consentNeeded:false,activeAfterInstall:false}).consent,'');
+ assert.doesNotMatch(providerPackagePreviewText({}).activation,/désactivé|actif/);
+ // Both screens use this presentation, with no provider name.
+ for(const screen of ['ExtensionRepositoryStore.svelte','ProviderPackageImport.svelte']){
+  const source=readFileSync(new URL('./'+screen,import.meta.url),'utf8');
+  assert.match(source,/providerPackagePreviewText\(/,screen);
+  assert.doesNotMatch(source,/previousVersion\?'[^']*désactivé|:'Le fournisseur sera installé désactivé|:'Le paquet sera installé désactivé\. Vous pourrez ensuite/,screen);
+  assert.doesNotMatch(source,/musicbrainz/i,screen);
+ }
+});

@@ -20,6 +20,12 @@ type metadataPackageProvider interface {
 	removePackage(context.Context, string) error
 }
 
+// packageActivationPreview predicts, without writing, whether installing a
+// package now would leave the module active. Installation decides again.
+type packageActivationPreview interface {
+	packageActivation(context.Context) (bool, error)
+}
+
 var errProviderRollbackCorrupt = errors.New("Version précédente altérée.")
 
 type providerPackageState struct {

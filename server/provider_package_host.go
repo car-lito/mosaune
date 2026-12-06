@@ -422,6 +422,27 @@ func (h providerPackageHost) install(ctx context.Context, pack packageformat.Pac
 	return candidate, enabled, nil
 }
 
+// activation predicts, for a preview, whether install would leave the module
+// active: the same wanted rule and guard, read in a transaction that is
+// rolled back. It grants nothing; install decides again when it writes.
+func (h providerPackageHost) activation(ctx context.Context, wanted func(exists bool) bool) (bool, error) {
+	_, err := h.installed(ctx)
+	if err != nil && err != sql.ErrNoRows {
+		return false, err
+	}
+	enabled := wanted(err == nil)
+	if h.guard == nil || h.db == nil {
+		return enabled, nil
+	}
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	allowed, err := h.guard(ctx, tx, enabled)
+	return enabled && allowed, err
+}
+
 // uninstall removes the package in one transaction; extra lets the adapter
 // keep data it still consumes (in the same transaction).
 func (h providerPackageHost) uninstall(ctx context.Context, checksum string, extra func(*sql.Tx) error) error {

@@ -230,7 +230,19 @@ func (c *catalog) packageUpload(w http.ResponseWriter, r *http.Request, p metada
 		if pack.Manifest.Provider != nil {
 			provider = pack.Manifest.Provider.ID
 		}
-		sendJSON(w, 200, map[string]any{"package": pack, "provider": provider, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": services, "consentNeeded": consentNeeded})
+		view := map[string]any{"package": pack, "provider": provider, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": services, "consentNeeded": consentNeeded}
+		// The activation the installation would keep, by the adapter's own rule
+		// (a bundled adapter replaced by its package may stay active). Absent
+		// when the adapter cannot tell: the screen then announces no state.
+		if a, ok := p.(packageActivationPreview); ok {
+			active, e := a.packageActivation(r.Context())
+			if e != nil {
+				problem(w, 409, e.Error())
+				return
+			}
+			view["activeAfterInstall"] = active
+		}
+		sendJSON(w, 200, view)
 		return
 	}
 	if r.Header.Get("X-Mosaune-Package-Checksum") != pack.Checksum {

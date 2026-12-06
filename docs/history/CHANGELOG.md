@@ -1,3 +1,12 @@
+## 0.0.125 — aperçu des paquets fournisseurs : activation et accord (E3)
+
+Refs #19, Refs #3.
+- **Défaut corrigé.** L’aperçu du dépôt et celui de l’import annonçaient « installé désactivé » dès qu’aucune version précédente n’existait. C’était faux pour MusicBrainz 1.0.0, qui remplace l’adaptateur intégré et reste actif. Le nouvel accord réseau n’apparaissait pas dans le dépôt, ni à l’import sans version précédente. Le serveur, lui, bloquait bien le réseau sans accord.
+- **Aperçu.** Le serveur annonce l’état après installation (`activeAfterInstall`), calculé par la règle de l’installation elle-même et relu sans écriture. Il ne change pas ce que fait l’installation.
+- **Écrans.** Les deux écrans utilisent une même présentation générique, sans nom de fournisseur. Activation, version précédente et accord sont trois informations distinctes. L’accord demandé est toujours annoncé. La restauration n’est promise que s’il existe une version précédente.
+- **Tests.** Quatre réponses réelles du serveur sont comparées à une même liste de cas, que le test web affiche : migration d’un adaptateur intégré active ou en pause, mise à jour TMDB, nouveau fournisseur. L’état obtenu après installation correspond à l’annonce.
+- **Non inclus :** essai dans l’interface (recette avec le propriétaire).
+
 ## 0.0.124 — paquets officiels TMDB 0.9.0 et MusicBrainz 1.0.0 (E3, lots 2b et 2c)
 
 Refs #3.

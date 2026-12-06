@@ -214,6 +214,14 @@ func (p *musicBrainzProvider) installedPackage(ctx context.Context) (packageform
 	return p.packageHost().installed(ctx)
 }
 
+// musicBrainzWanted: the built-in adapter has no package; the migration
+// guard alone decides the activation.
+func musicBrainzWanted(bool) bool { return true }
+
+func (p *musicBrainzProvider) packageActivation(ctx context.Context) (bool, error) {
+	return p.packageHost().activation(ctx, musicBrainzWanted)
+}
+
 // installPackage stores the first MusicBrainz package after its startup
 // check. This adapter then stops serving; the catalogue recomposes the slot
 // on the generic adapter, which loads the stored choices.
@@ -237,7 +245,7 @@ func (p *musicBrainzProvider) installPackage(ctx context.Context, pack packagefo
 	if p.state.closed {
 		return errProviderReplaced
 	}
-	candidate, _, err := p.packageHost().install(ctx, pack, expected, false, func(bool) bool { return true })
+	candidate, _, err := p.packageHost().install(ctx, pack, expected, false, musicBrainzWanted)
 	if err != nil {
 		return err
 	}

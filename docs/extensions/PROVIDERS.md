@@ -9,7 +9,7 @@ Pour modifier les réglages ou routes d’un fournisseur, appliquer les [règles
 - **Choix conservés.**
   - Un composant `music-results` de remplacement n’est jamais contourné : le paquet est refusé tant qu’il est choisi. Le contrôle est fait à la lecture du paquet, puis de nouveau dans la transaction d’écriture.
   - Le module démarre actif seulement si le composant fourni est choisi et actif. Un composant en pause ou retiré donne un module en pause. Le choix du composant n’est pas modifié.
-  - L’accès réseau fixe de l’adaptateur intégré n’est pas un accord : le paquet attend l’accord à `metadata.http.v1`, annoncé par l’aperçu (`consentNeeded`).
+  - L’accès réseau fixe de l’adaptateur intégré n’est pas un accord : le paquet attend l’accord à `metadata.http.v1`, annoncé par l’aperçu (`consentNeeded`). L’aperçu annonce aussi que le module restera actif (`activeAfterInstall`), sans version précédente à restaurer.
   - Un fournisseur absent de la composition (`-providers`) reste absent.
 - **Après la migration.** L’emplacement reste sur l’adaptateur générique. Un retrait arrête les consultations, même après redémarrage : l’adaptateur intégré ne reprend pas. Une réinstallation démarre en pause et sans accord. Un paquet illisible est signalé, jamais remplacé.
 - **Continuité (0.0.123, #16, #17).**

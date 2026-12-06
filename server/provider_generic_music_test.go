@@ -154,12 +154,16 @@ func TestGenericMusicProvider(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"provider":"musique-exemple"`) || !strings.Contains(w.Body.String(), "miroir-pochettes.exemple.invalid") {
 		t.Fatal("preview", w.Code, w.Body.String())
 	}
+	checkPreviewFacts(t, "new-provider", w.Body.Bytes())
 	if w = uploadArchive(t, h, token, "/api/v1/provider-package-installs/install", first.Archive, first.Checksum, ""); w.Code != 201 {
 		t.Fatal("install", w.Code, w.Body.String())
 	}
 	p, ok := c.provider("musique-exemple").(*genericProvider)
 	if !ok {
 		t.Fatal("provider not composed")
+	}
+	if providerEnabled(p) {
+		t.Fatal("a new provider must start paused, as its preview announced")
 	}
 	source := &musicSource{}
 	p.client.Transport = source

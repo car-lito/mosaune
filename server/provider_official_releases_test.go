@@ -10,6 +10,8 @@ import (
 	"mosaune/extensionkit/providers/official"
 	"mosaune/extensionkit/providers/tmdb"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -125,6 +127,35 @@ func TestOfficialReleasesNotInstalledAutomatically(t *testing.T) {
 	check(c)
 }
 
+// previewFacts is what the provider package screens render (#19).
+type previewFacts struct {
+	PreviousVersion    string `json:"previousVersion"`
+	ConsentNeeded      bool   `json:"consentNeeded"`
+	ActiveAfterInstall *bool  `json:"activeAfterInstall"`
+}
+
+// checkPreviewFacts compares a real preview response with the case the web
+// test renders (web/src/provider-package-previews.json).
+func checkPreviewFacts(t *testing.T, name string, body []byte) previewFacts {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "web", "src", "provider-package-previews.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Cases map[string]previewFacts `json:"cases"`
+	}
+	var got previewFacts
+	if err = json.Unmarshal(raw, &fixture); err != nil || json.Unmarshal(body, &got) != nil {
+		t.Fatal("preview facts", err, string(body))
+	}
+	want, ok := fixture.Cases[name]
+	if !ok || got.ActiveAfterInstall == nil || want.ActiveAfterInstall == nil || got.PreviousVersion != want.PreviousVersion || got.ConsentNeeded != want.ConsentNeeded || *got.ActiveAfterInstall != *want.ActiveAfterInstall {
+		t.Fatalf("preview %s: got %s, rendered case %+v", name, body, want)
+	}
+	return got
+}
+
 // The administrator's journey with the real archives: download from the
 // bundled repository, preview, install. Choices, key and language are kept,
 // network access waits for consent, the result survives a restart, and TMDB
@@ -139,7 +170,7 @@ func TestOfficialReleasesMigrateExplicitly(t *testing.T) {
 	old := installedTMDB(t, c)
 	choice, active := musicResultsChoice(t, c)
 
-	install := func(entry repositoryEntry, provider, previous string) packageformat.Package {
+	install := func(entry repositoryEntry, provider, previous, rendered string) packageformat.Package {
 		t.Helper()
 		raw, _ := downloadBundled(t, h, token, entry)
 		w := uploadArchive(t, h, token, "/api/v1/provider-packages/"+provider+"/preview", raw, "", previous)
@@ -150,6 +181,7 @@ func TestOfficialReleasesMigrateExplicitly(t *testing.T) {
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &preview) != nil || !preview.ConsentNeeded || preview.Package.Checksum == "" {
 			t.Fatal("preview", provider, w.Code, w.Body.String())
 		}
+		checkPreviewFacts(t, rendered, w.Body.Bytes())
 		// The installation confirms the package shown by the preview.
 		if w = uploadArchive(t, h, token, "/api/v1/provider-packages/"+provider+"/install", raw, preview.Package.Checksum, previous); w.Code != 201 {
 			t.Fatal("install", provider, w.Code, w.Body.String())
@@ -157,7 +189,7 @@ func TestOfficialReleasesMigrateExplicitly(t *testing.T) {
 		return preview.Package
 	}
 
-	nextTMDB := install(bundledEntry(t, officialExpected[0].path), "tmdb", old.Checksum)
+	nextTMDB := install(bundledEntry(t, officialExpected[0].path), "tmdb", old.Checksum, "update-active")
 	ported, ok := tmdbSlot(t, c).(*genericProvider)
 	if !ok {
 		t.Fatal("TMDB not on the generic adapter")
@@ -175,7 +207,7 @@ func TestOfficialReleasesMigrateExplicitly(t *testing.T) {
 		t.Fatal("TMDB consulted without consent", err)
 	}
 
-	nextMB := install(bundledEntry(t, officialExpected[1].path), "musicbrainz", "")
+	nextMB := install(bundledEntry(t, officialExpected[1].path), "musicbrainz", "", "bundled-migration-active")
 	portedMB, ok := mbSlot(t, c).(*genericProvider)
 	if !ok || !providerEnabled(portedMB) || providerAvailable(portedMB) {
 		t.Fatal("MusicBrainz state after installation")
@@ -223,6 +255,11 @@ func TestOfficialMusicBrainzReleaseKeepsChoices(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw, _ := downloadBundled(t, h, token, entry)
+		w := uploadArchive(t, h, token, "/api/v1/provider-packages/musicbrainz/preview", raw, "", "")
+		if w.Code != 200 {
+			t.Fatal("preview", w.Code, w.Body.String())
+		}
+		checkPreviewFacts(t, "bundled-migration-paused", w.Body.Bytes())
 		p, err := findOfficialRelease(t, entry.Path).parse()
 		if err != nil {
 			t.Fatal(err)

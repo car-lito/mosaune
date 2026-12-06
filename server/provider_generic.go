@@ -775,6 +775,13 @@ func (p *genericProvider) installedPackage(ctx context.Context) (packageformat.P
 	return p.host().installed(ctx)
 }
 
+// keepsActivation: a new provider starts paused, an update keeps its state.
+func (p *genericProvider) keepsActivation(exists bool) bool { return exists && providerEnabled(p) }
+
+func (p *genericProvider) packageActivation(ctx context.Context) (bool, error) {
+	return p.host().activation(ctx, p.keepsActivation)
+}
+
 // installPackage replaces the package after its startup check. A new
 // provider starts paused; an update keeps the administrator's choice. Calls
 // started with the previous package are cancelled.
@@ -796,7 +803,7 @@ func (p *genericProvider) installPackage(ctx context.Context, pack packageformat
 	// Results prepared with the current package must not commit once it is
 	// replaced: cancel them before, and again after, the replacement.
 	p.cancelCalls(errProviderPackageChanged)
-	candidate, enabled, err := p.host().install(ctx, pack, expected, rollback, func(exists bool) bool { return exists && providerEnabled(p) })
+	candidate, enabled, err := p.host().install(ctx, pack, expected, rollback, p.keepsActivation)
 	if err != nil {
 		return err
 	}
