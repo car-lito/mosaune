@@ -11,6 +11,7 @@ Refs #3. Décisions du propriétaire : accord partiel permis ; retirer l’accor
   - Ciblés : `server/provider_source_consents_test.go` (accord partiel, refus avant le réseau, écritures refusées, annulation, mise à jour avec nouvelle source et révision, migration) et tests de redirections et de changement de source adaptés.
   - Web : `provider-management.test.mjs` (requête explicite, choix des sources, texte d’aperçu).
   - Pas d’essai navigateur ni de test de composant rendu.
+  - CI de `d93a71e` en échec : deux tests (`TestGenericMusicProvider`, `TestGenericProviderFromPackage`) accordaient le module sans liste de sources, refusée depuis que cette liste est obligatoire. Les tests envoient désormais toutes les sources déclarées ; la règle du serveur est inchangée. Suite Go complète verte en local après correction.
 
 ## 0.0.130 — liens depuis un autre site, chargements périmés
 

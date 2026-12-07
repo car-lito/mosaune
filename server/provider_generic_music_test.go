@@ -189,7 +189,7 @@ func TestGenericMusicProvider(t *testing.T) {
 	if w = call(t, h, "GET", access, token, nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &state) != nil {
 		t.Fatal("access", w.Code, w.Body.String())
 	}
-	if w = call(t, h, "PUT", access, token, authorization.Patch{Revision: &state.Revision, Granted: state.Requested}); w.Code != 204 {
+	if w = call(t, h, "PUT", access, token, map[string]any{"revision": state.Revision, "granted": state.Requested, "sources": declaredSources(t, h, access, token)}); w.Code != 204 {
 		t.Fatal("grant", w.Code, w.Body.String())
 	}
 

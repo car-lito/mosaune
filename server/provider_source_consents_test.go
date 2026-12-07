@@ -38,6 +38,21 @@ func readSourceAccess(t *testing.T, h http.Handler, token string) sourceAccessVi
 	return v
 }
 
+// declaredSources lists every source a module declares, for tests that grant
+// the whole module through HTTP (the list is mandatory when granting).
+func declaredSources(t *testing.T, h http.Handler, access, token string) []string {
+	t.Helper()
+	var v sourceAccessView
+	if w := call(t, h, "GET", access, token, nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || len(v.Sources) == 0 {
+		t.Fatal("declared sources", w.Code, w.Body.String())
+	}
+	out := []string{}
+	for _, s := range v.Sources {
+		out = append(out, s.ID)
+	}
+	return out
+}
+
 func grantedSources(v sourceAccessView) []string {
 	out := []string{}
 	for _, s := range v.Sources {
