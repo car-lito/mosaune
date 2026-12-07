@@ -23,13 +23,19 @@
  // outside notice; any unsaved edit wins and the form only warns.
  // settings / access: after this form saved one part, only that part is read
  // again, so unsaved edits of the other part are kept.
+ // A failure is discarded like a success when the load is no longer current:
+ // only the current load may show an error (#21).
  async function load(kind:'explicit'|'automatic'|'settings'|'access'='explicit'){
   const request=++generation;const owner=id;const base=route;
-  const next:Configuration|null=kind==='access'?null:await accountRequest(token,base);
+  const current=()=>request===generation&&owner===id&&mounted;
+  let next:Configuration|null=null;
+  if(kind!=='access')try{next=await accountRequest(token,base);}catch(e){if(!current())return;throw e;}
   const managed=next?next.authorizationsManaged:config?.authorizationsManaged;
   let nextAccess:Access|null=null;let nextAccessError='';const readAccess=!!managed&&!(kind==='settings'&&accessDirty);
   if(readAccess)try{nextAccess=await accountRequest(token,'extensions/'+encodeURIComponent(owner)+'/authorizations');}catch(e){nextAccessError=e instanceof Error?e.message:'Accès indisponibles.';}
-  if(request!==generation||owner!==id||!mounted)return;
+  if(!current())return;
+  // Settings were read successfully: an error left by an earlier load is over.
+  if(next)error='';
   if(arrivingSettings({automatic:kind==='automatic',dirty:dirty||accessDirty})==='warn'){stale=true;return;}
   if(next){config=next;values={...next.values};dirty=false;}
   if(kind!=='settings'&&kind!=='access')stale=false;

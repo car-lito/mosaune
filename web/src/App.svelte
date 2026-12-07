@@ -22,7 +22,7 @@
  // one history entry; corrections made by Mosaune itself replace the current one.
  let extensionView:ExtensionView={tab:'installed',selected:''};let pending:Route|null=null;let replaceAddress=false;
  function quietly(change:()=>void){replaceAddress=true;change();void tick().then(()=>{replaceAddress=false;});}
- function openSettings(tab:string){settingsTab=tab;extensionView={tab:'installed',selected:''};document.querySelector('.settings-content')?.scrollTo({top:0});}
+ function openSettings(tab:string){pending=null;settingsTab=tab;extensionView={tab:'installed',selected:''};document.querySelector('.settings-content')?.scrollTo({top:0});}
  function routeFor(pending:Route|null,page:Page|null,externalPage:{owner:string;id:string}|null,view:View,settingsTab:string,extensionView:ExtensionView):Route{
   if(pending)return pending;
   if(page?.type==='missing'||page?.type==='unknown')return page.route;
@@ -84,8 +84,10 @@
   type View = Kind | 'home' | 'watchlist' | 'favorites' | 'playlists' | 'settings' | 'requests';
  type Page = {type:'content';card:Card}|{type:'person';provider:string;id:string;name:string}|{type:'missing'|'unknown';route:Route};
  let page:Page|null=null;let works:Work[]=[];let pageKey=0;
- async function openCard(card:Card){externalPage=null;view=card.kind;page={type:'content',card};pageKey++;window.scrollTo({top:0});}
- function openPerson(provider:string,p:Contributor){externalPage=null;page={type:'person',provider,id:p.id,name:p.name};pageKey++;window.scrollTo({top:0});}
+ // Every navigation chosen by the user cancels an address still being resolved:
+ // its late answer, success or failure, never replaces the newer choice (#22).
+ async function openCard(card:Card){pending=null;externalPage=null;view=card.kind;page={type:'content',card};pageKey++;window.scrollTo({top:0});}
+ function openPerson(provider:string,p:Contributor){pending=null;externalPage=null;page={type:'person',provider,id:p.id,name:p.name};pageKey++;window.scrollTo({top:0});}
  function playAlbum(card:Card){const tracks=card.group?.entries??entries.filter(e=>card.work?.localIds.includes(e.id));playMusic([...tracks].sort(compareCatalogueEntries));}
  function openArtist(name:string){openPerson('',{id:'',name});}
  // The in-app arrow follows the browser history when Mosaune wrote the previous entry.

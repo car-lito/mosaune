@@ -1,3 +1,14 @@
+## 0.0.130 — liens depuis un autre site, chargements périmés
+
+Refs #21, #22, #3.
+- **Liens depuis un autre site** (décision du propriétaire, revue GPT). Un lien suivi depuis une messagerie web ou un autre site ouvre la page Mosaune demandée. Exception limitée : `GET`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`, sur un chemin auquel l’application répond par sa page. API, flux médias, fichiers, `/healthz`, `fetch`, iframes, `HEAD` et écritures restent refusés ; contrôles d’hôte, de HTTPS et d’`Origin` inchangés. Détail dans [ADDRESSES](../architecture/ADDRESSES.md).
+- **#21.** Une erreur d’un chargement de formulaire de fournisseur devenu périmé (autre propriétaire ou chargement plus récent) est ignorée comme l’était déjà sa réponse réussie. Une lecture réussie efface l’erreur d’un chargement précédent ; une erreur du chargement courant reste affichée.
+- **#22.** Choisir un résultat de recherche, une personne ou une rubrique annule l’ouverture d’une adresse encore en cours : sa réponse tardive ne remplace plus le dernier choix.
+- **Tests.**
+  - Ciblés : `server/app_shell_test.go` (pages ouvertes depuis un autre site ; API, fichiers, iframe, `fetch`, écritures, hôte et origine refusés ; HTTPS direct), suite web (70) et `svelte-check`.
+  - Composants rendus : banc de revue privé de GPT (vrais `App.svelte` et `ExtensionConfiguration.svelte` dans Happy DOM, réponses synthétiques différées), hors dépôt ; ses quatre cas, en échec sur 0.0.129, passent. Aucun test de composant rendu n’est encore dans le dépôt.
+  - Pas d’essai navigateur pour cette version.
+
 ## 0.0.129 — une adresse pour chaque écran
 
 Refs #3.

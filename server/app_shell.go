@@ -23,13 +23,12 @@ func appShell(ui fs.FS) http.Handler {
 			files.ServeHTTP(w, r)
 			return
 		}
-		if info, err := fs.Stat(ui, name); err == nil && !info.IsDir() {
-			files.ServeHTTP(w, r)
-			return
-		}
-		first, _, nested := strings.Cut(name, "/")
-		if first == "api" || first == "assets" || !nested && strings.Contains(first, ".") {
-			http.NotFound(w, r)
+		if !appShellPage(ui, r.URL.Path) {
+			if info, err := fs.Stat(ui, name); err == nil && !info.IsDir() {
+				files.ServeHTTP(w, r)
+			} else {
+				http.NotFound(w, r)
+			}
 			return
 		}
 		page, err := fs.ReadFile(ui, "index.html")
@@ -41,4 +40,20 @@ func appShell(ui fs.FS) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page))
 	})
+}
+
+// appShellPage reports whether appShell answers this path with the
+// application page (index.html): the root or an application address, never
+// an API route, a static file or a missing asset. The cross-site navigation
+// exception of the network guard relies on it (ADDRESSES.md).
+func appShellPage(ui fs.FS, urlPath string) bool {
+	name := strings.TrimPrefix(path.Clean("/"+urlPath), "/")
+	if name == "" {
+		return true
+	}
+	if info, err := fs.Stat(ui, name); err == nil && !info.IsDir() {
+		return false
+	}
+	first, _, nested := strings.Cut(name, "/")
+	return first != "api" && first != "assets" && (nested || !strings.Contains(first, "."))
 }

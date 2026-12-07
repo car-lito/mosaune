@@ -24,7 +24,7 @@ import (
 // The UI is compiled once and included in the server executable.
 var frontend = resources.Frontend
 
-const version = "0.0.129"
+const version = "0.0.130"
 
 type module struct {
 	ID    string   `json:"id"`
@@ -180,7 +180,13 @@ func newNetworkHandler(ui fs.FS, modules []module, catalog *catalog, network net
 	catalog.authRoutes(mux, token)
 	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("GET /", appShell(ui))
-	guarded := network.access(catalog.authenticated(mux), token)
+	// A page opened from a link on another site is accepted only when the
+	// application shell itself answers it (see pageNavigation).
+	page := func(r *http.Request) bool {
+		_, pattern := mux.Handler(r)
+		return pattern == "GET /" && appShellPage(ui, r.URL.Path)
+	}
+	guarded := network.guard(catalog.authenticated(mux), token, page)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")

@@ -1,6 +1,6 @@
 # Roadmap active
 
-Mise à jour : 6 décembre 2026, base 0.0.129 (adresses des écrans, hors lots E : [ADDRESSES](architecture/ADDRESSES.md)). Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
+Mise à jour : 7 décembre 2026, base 0.0.130 (adresses des écrans, hors lots E : [ADDRESSES](architecture/ADDRESSES.md)). Ce document remplace les anciennes listes dispersées. **Ordre : E → P → N**, puis élargissement progressif. Pas de dates promises sans estimation du lot. Les objectifs peuvent évoluer ; toute décision contraire à [DECISIONS](product/DECISIONS.md) doit être explicite.
 
 Les capacités déjà livrées sont dans [STATUS](STATUS.md). Une case ne se coche qu’avec code, documentation et preuve adaptée ; un changement de dossiers ou un pourcentage ne suffit pas.
 

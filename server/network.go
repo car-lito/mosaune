@@ -94,6 +94,22 @@ func localAccess(next http.Handler, token string) http.Handler {
 }
 
 func (n networkConfig) access(next http.Handler, token string) http.Handler {
+	return n.guard(next, token, nil)
+}
+
+// pageNavigation reports a top-level browser navigation to an application
+// page: a link followed from another site. Only GET with Fetch Metadata
+// mode "navigate" and destination "document" qualifies, and only for a path
+// that page accepts (the application shell). API routes, files, media,
+// fetch/XHR, iframes and every mutation keep the cross-site refusal; Host,
+// TLS and Origin checks are unchanged (ADDRESSES.md).
+func pageNavigation(r *http.Request, page func(*http.Request) bool) bool {
+	return page != nil && r.Method == http.MethodGet &&
+		r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document" &&
+		page(r)
+}
+
+func (n networkConfig) guard(next http.Handler, token string, page func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := "http://" + r.Host
 		if n.PublicURL == "" {
@@ -121,7 +137,7 @@ func (n networkConfig) access(next http.Handler, token string) http.Handler {
 			problem(w, 403, "Origine refusée.")
 			return
 		}
-		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" && !pageNavigation(r, page) {
 			problem(w, 403, "Origine refusée.")
 			return
 		}
