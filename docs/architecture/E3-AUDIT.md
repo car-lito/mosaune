@@ -144,6 +144,33 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.125 (#19) :** l’aperçu annonce l’état que donnera l’installation (`activeAfterInstall`, règle de l’installation relue sans écriture) et l’accord demandé, même sans version précédente, dans le dépôt comme à l’import. Présentation commune et générique.
   - **À faire :** recette dans l’interface avec le propriétaire. Ensuite, retrait du code propre à MusicBrainz, après vérification des dépendances et avec un parcours de compatibilité pour les installations non migrées : la migration reste volontaire. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
+- **Lot 3 — accords réseau par source (préparation, 7 décembre 2026, base 0.0.130).** Rien n’est encore modifié dans le produit.
+
+  **Existant.**
+  - L’accord est un interrupteur unique par module : service `metadata.http.v1`, opération `get` (`extension_authorizations`, une ligne par module). Il couvre toutes les destinations du paquet installé, affichées ensemble (`NetworkHosts`).
+  - Une mise à jour qui ajoute ou change une destination retire l’accord entier (`networkWidened`, 0.0.106). Une réinstallation après retrait repart sans accord (0.0.107).
+  - Les appels sont déjà faits source par source : `providerSourceCall` reçoit une source déclarée et n’autorise que ses destinations (adresse de base, puis redirections déclarées à chaque étape).
+  - Le retrait de l’accord coupe les appels en cours du module (`accessDenied` et annulation sous le verrou du cycle de vie).
+  - Les adaptateurs natifs approuvés (TMDB 0.8.x, MusicBrainz intégré) ont leurs propres services ; ils ne sont pas concernés tant qu’ils restent en service.
+
+  **Proposition.**
+  1. **Unité d’accord : la source déclarée** (`transport.Source.ID`). L’accord d’une source est lié à son empreinte : adresse de base, redirections et domaines de redirection, en forme canonique. Une source dont l’empreinte change n’est plus couverte.
+  2. **Interrupteur général conservé.** `metadata.http.v1/get` reste l’accord du module ; l’accord par source s’y ajoute. Sans interrupteur, aucun appel.
+  3. **Mise à jour.** Une source inchangée garde son accord ; une source nouvelle ou modifiée attend un accord. Aucun accord n’est élargi automatiquement, et une source retirée perd le sien.
+  4. **Contrôle avant le réseau.** `providerSourceCall` refuse une source non couverte avant toute requête, cache compris, avec un message clair. Retirer l’accord d’une source annule les appels en cours du module, comme aujourd’hui.
+  5. **Migration.** Un module qui a l’accord aujourd’hui reçoit l’accord de toutes les sources de son paquet installé, avec leurs empreintes actuelles. Sans accord, rien n’est accordé. Choix et révisions conservés.
+  6. **Contrat HTTP.** Vue d’accès versionnée qui ajoute les sources (identifiant, libellé, destinations, état). Écriture par liste explicite de sources, champs inconnus refusés, contrôle de révision au moment de l’écriture.
+  7. **Interface.** Une case par source sous l’accord du module, dans le formulaire existant (thèmes et protections de #21 conservés). L’aperçu d’installation nomme les sources qui demanderont un accord.
+
+  **Découpage.**
+  - **3a :** stockage, empreintes, migration et contrôle dans le transport générique ; tests serveur avec le paquet d’exemple et la source fictive.
+  - **3b :** contrat HTTP et formulaire d’accès par source.
+  - **3c :** aperçu d’installation et de mise à jour par source, dans le dépôt comme à l’import.
+
+  **Décisions à prendre (propriétaire, revue GPT).**
+  - Accord partiel : un module peut-il fonctionner avec une partie de ses sources refusées (par exemple sans source d’images) ? Proposition : oui ; chaque appel à une source refusée échoue avant le réseau, et la carte signale les sources sans accord. Variante : le module reste inutilisable tant qu’une source déclarée « requise » n’a pas d’accord, ce qui demande un champ `required` dans le profil de transport.
+  - Retrait de l’accord d’une seule source : annuler tous les appels du module (simple, sûr ; proposé) ou seulement ceux de cette source.
+
 ## Décisions du propriétaire (30 novembre 2026)
 
 - **Confiance :** la clé officielle reste la seule clé reconnue par défaut. L’ajout de clés communautaires par l’administrateur sera conçu plus tard. Ajouter un dépôt GitHub ne donne jamais de confiance automatique.
