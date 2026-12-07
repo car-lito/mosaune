@@ -274,8 +274,18 @@ L’hôte ajoute lui-même la clé (champ secret déclaré par la source), appli
 
 **Protections (0.0.106), pour tous les paquets fournisseurs :**
 - un module appartient durablement à un seul fournisseur (`provider_modules`). Dans la transaction d’écriture, l’installateur refuse un module lié à un autre fournisseur, ou déjà inscrit au registre sans lien. Le profil générique refuse en plus `mosaune.*` ;
-- une mise à jour ou une restauration qui ajoute ou modifie une adresse de source retire l’accord réseau. Il faut un nouvel accord de l’administrateur, jusqu’aux accords par source du lot 3 ;
+- une mise à jour ou une restauration qui ajoute ou modifie une adresse de source retire l’accord réseau. Sur l’adaptateur générique, depuis la 0.0.131, ce retrait vise la seule source concernée (voir ci-dessous) ; un adaptateur approuvé garde la règle d’origine (accord entier retiré) ;
 - l’accord conservé après un retrait ne couvre jamais une réinstallation (0.0.107) : une installation sans paquet en place démarre toujours sans accès réseau.
+
+**Accords par source (E3 lot 3, 0.0.131) :**
+- l’accord du module (`metadata.http.v1/get`) reste l’interrupteur général ; chaque source déclarée par `transport.sources` reçoit en plus son propre accord. Une source sans accord n’est jamais contactée (refus avant le réseau et le cache), les autres fonctionnent ;
+- l’accord d’une source couvre ses destinations au moment de l’accord : adresse de base, redirections et domaines de redirection, chacun avec son rôle (`provider_source_consents`). Une mise à jour garde l’accord si les destinations restent incluses (identiques ou moins nombreuses) et le réduit à celles-ci ; une source nouvelle ou élargie attend un accord ;
+- `GET /api/v1/extensions/{module}/authorizations` ajoute `sources` : `id`, `destinations`, `granted`. `PUT` accepte `sources`, la liste exacte des sources accordées (identifiants déclarés, sans doublon, vide sans l’interrupteur). Ce champ est obligatoire pour accorder l’interrupteur d’un module qui déclare des sources : une liste absente ne vaut jamais accord de toutes les sources ; un retrait n’en a pas besoin. Champs inconnus refusés, révision contrôlée ; une mise à jour qui change les sources déclarées change la révision ;
+- retirer l’accord d’une source arrête tous les appels en cours du module ;
+- l’aperçu d’une mise à jour nomme les sources qui attendront un accord (`pendingSources`) ; la carte affiche « Source en attente d’accord » (`runtime.sourceAccess`) ;
+- migration (schéma 55) : un module qui avait l’accord reçoit l’accord de toutes les sources de son paquet installé ; sans accord, aucune.
+
+Preuve : `server/provider_source_consents_test.go`.
 
 Preuve : `server/provider_package_host_test.go`, avec le module réel et le manifeste de `extension-kit/examples/provider`, servi par une source fictive locale.
 

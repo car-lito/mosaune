@@ -13,7 +13,7 @@
  export let groupedComponents:string[]=[];let showComponents=false;
  export let installed:(kind:string,id:string)=>Promise<void>;
  type Installed={id:string;version:string;kind:string};
- type Preview=Partial<FamilyPlan>&{revision?:number;package?:{checksum:string;manifest:{requires?:string[];contributions?:{role:string;target:string}[]}};previousVersion:string;previousChecksum:string;signer?:string;services?:{label:string;description:string}[];consentNeeded?:boolean;activeAfterInstall?:boolean};
+ type Preview=Partial<FamilyPlan>&{revision?:number;package?:{checksum:string;manifest:{requires?:string[];contributions?:{role:string;target:string}[]}};previousVersion:string;previousChecksum:string;signer?:string;services?:{label:string;description:string}[];consentNeeded?:boolean;activeAfterInstall?:boolean;pendingSources?:string[]};
  let providerBindings:ProviderBinding[]=[];let packageProvider='';
  let repos:Repository[]=[];let versions:Installed[]=[];let core='0.0.0';
  let busy=false;let loading=true;let error='';let notice='';let search='';let source='';let family='';let url='';let ref='';let removing='';

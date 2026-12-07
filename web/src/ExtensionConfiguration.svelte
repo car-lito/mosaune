@@ -1,12 +1,11 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {accountRequest} from './accounts';
- import {outsideSettingsChange,arrivingSettings,PROVIDER_SETTINGS_EVENT} from './provider-management';
+ import {outsideSettingsChange,arrivingSettings,PROVIDER_SETTINGS_EVENT,accessChoices as choicesFor,accessPatch,chooseAccess,sourceChoiceKey,type ModuleAccess} from './provider-management';
  export let id:string;export let token:string;export let refresh:()=>Promise<void>;
  type Field={id:string;label:string;type:'text'|'secret'|'boolean'|'select';help?:string;minLength?:number;maxLength?:number;options?:{value:string;label:string}[]};
  type Configuration={revision:number;schema:{version:number;title:string;description:string;instructions?:string[];links?:{label:string;url:string}[];fields:Field[]};values:Record<string,string|boolean>;secretsConfigured:Record<string,boolean>;services:{name:string;label:string;description:string}[];authorizationsManaged?:boolean};
- type Service={name:string;operations:string[]};
- type Access={revision:number;requested:Service[];granted:Service[]};
+ type Access=ModuleAccess;
  let access:Access|null=null;let accessChoices:Record<string,boolean>={};let accessError='';let accessMessage='';
  let config:Configuration|null=null;let values:Record<string,string|boolean>={};let busy=false;let error='';let message='';let clearing='';
  // dirty: unsaved settings values; accessDirty: unsaved access checkboxes.
@@ -15,7 +14,6 @@
  // installation) since load. pending: a notice received while busy.
  let dirty=false;let accessDirty=false;let stale=false;let pending=false;let own=false;let mounted=false;let loadedId='';let generation=0;
  $: route='extensions/'+encodeURIComponent(id)+'/configuration';
- function choicesFor(a:Access){const choices:Record<string,boolean>={};for(const service of a.requested)for(const op of service.operations)choices[service.name+'/'+op]=a.granted.some(s=>s.name===service.name&&s.operations.includes(op));return choices;}
  // Settings and access are read together, then applied together: a new
  // schema is never shown with the previous access, and a response for an
  // older load or another owner is discarded.
@@ -43,7 +41,7 @@
   else if(next&&!next.authorizationsManaged){access=null;accessChoices={};accessDirty=false;}
  }
  function edit(field:string,value:string|boolean){values[field]=value;dirty=true;}
- function choose(key:string,value:boolean){accessChoices[key]=value;accessDirty=true;}
+ function choose(key:string,value:boolean){accessChoices=access?chooseAccess(access,accessChoices,key,value):{...accessChoices,[key]:value};accessDirty=true;}
  // A new owner (other provider or package) gets a fresh form, never the old one.
  $: if(mounted&&id!==loadedId){loadedId=id;config=null;access=null;values={};accessChoices={};dirty=false;accessDirty=false;stale=false;clearing='';message='';error='';accessError='';accessMessage='';void load().catch(e=>error=e instanceof Error?e.message:'Réglages indisponibles.');}
  function outsideChange(){
@@ -65,8 +63,8 @@
  async function saveAccess(){
   if(busy||!access)return;accessError='';accessMessage='';
   const current=access;
-  const granted=current.requested.map(s=>({name:s.name,operations:s.operations.filter(op=>accessChoices[s.name+'/'+op])})).filter(s=>s.operations.length);
-  await exclusive(async()=>{try{await accountRequest(token,'extensions/'+encodeURIComponent(id)+'/authorizations','PUT',{revision:current.revision,granted});accessDirty=false;await load('access');notifyOthers();accessMessage=granted.length?'Autorisations enregistrées.':'Accès retiré. Les recherches en cours ont été arrêtées.';void refresh().catch(()=>{});}catch(e){accessError=e instanceof Error?e.message:'Autorisations non enregistrées.';}});
+  const patch=accessPatch(current,accessChoices);const granted=patch.granted;
+  await exclusive(async()=>{try{await accountRequest(token,'extensions/'+encodeURIComponent(id)+'/authorizations','PUT',patch);accessDirty=false;await load('access');notifyOthers();accessMessage=granted.length?'Autorisations enregistrées.':'Accès retiré. Les recherches en cours ont été arrêtées.';void refresh().catch(()=>{});}catch(e){accessError=e instanceof Error?e.message:'Autorisations non enregistrées.';}});
  }
  async function reload(){if(busy)return;error='';await exclusive(async()=>{try{await load();clearing='';message='Réglages actualisés.';}catch(e){error=e instanceof Error?e.message:'Actualisation impossible.';}});}
  onMount(()=>{mounted=true;window.addEventListener(PROVIDER_SETTINGS_EVENT,outsideChange);return()=>{mounted=false;generation++;window.removeEventListener(PROVIDER_SETTINGS_EVENT,outsideChange);};});
@@ -115,6 +113,16 @@
      {#each access.requested as service}{#each service.operations as op}
       <label class="extension-config-check"><input type="checkbox" checked={accessChoices[service.name+'/'+op]??false} onchange={e=>choose(service.name+'/'+op,e.currentTarget.checked)} disabled={busy}/>Autoriser : {config.services.find(s=>s.name===service.name)?.label??service.name}{service.operations.length>1?' · '+op:''}</label>
      {/each}{/each}
+     {#if access.sources?.length}
+      {@const switchOn=access.requested.some(s=>s.operations.some(op=>accessChoices[s.name+'/'+op]))}
+      <fieldset class="extension-sources" disabled={busy||!switchOn}>
+       <legend>Sources consultées</legend>
+       {#each access.sources as source (source.id)}
+        <label class="extension-config-check"><input type="checkbox" checked={switchOn&&(accessChoices[sourceChoiceKey(source.id)]??false)} onchange={e=>choose(sourceChoiceKey(source.id),e.currentTarget.checked)}/>{source.id} : {source.destinations.join(', ')}</label>
+       {/each}
+       <small>Une source sans accord n’est jamais contactée ; les autres continuent de fonctionner.</small>
+      </fieldset>
+     {/if}
      <p>Une mise à jour ne peut pas s’accorder de nouveaux accès. Ce choix s’applique à tous les comptes sur ce serveur.</p>
      <button class="secondary" disabled={busy}>Enregistrer les accès</button>
     </form>{/if}

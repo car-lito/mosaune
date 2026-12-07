@@ -93,6 +93,10 @@ var errUndeclaredRedirect = errors.New("Redirection non déclarée par le fourni
 // RedirectDomains), none otherwise,
 // not even towards its own origin.
 func (p *genericProvider) genericSourceCall(source transport.Source, path string, params url.Values, secret string) (providerHTTPCall, error) {
+	// Per-source consent, checked before any network or cache access.
+	if !p.state.sourceAllowed(source) {
+		return providerHTTPCall{}, errSourceAccessDenied
+	}
 	call, err := providerSourceCall(p.client, &p.rate, source, path, params, secret)
 	if err == nil && len(source.Redirects) == 0 && len(source.RedirectDomains) == 0 {
 		call.Redirect = func(*url.URL) error { return errUndeclaredRedirect }
@@ -326,9 +330,18 @@ func (p *genericProvider) providerRuntime() map[string]bool {
 	runtime := map[string]bool{"installed": pack != nil, "enabled": providerEnabled(p), "loaded": loaded, "safeMode": p.owner.extensionSafeMode}
 	// Network consent, as the provider card shows it (an update that requests
 	// a new service waits for the administrator's consent).
-	if p.ServiceAccess().valid() {
+	if access := p.ServiceAccess(); access.valid() {
 		p.state.mu.Lock()
 		runtime["serviceAccess"] = !p.state.accessDenied
+		// Every declared source consented (an update may add a source that
+		// waits for the administrator while the others keep working).
+		if access.sources != nil && !p.state.accessDenied {
+			all := true
+			for _, s := range access.sources {
+				all = all && p.state.sources[s.ID] == sourceFingerprint(s)
+			}
+			runtime["sourceAccess"] = all
+		}
 		p.state.mu.Unlock()
 	}
 	return runtime
@@ -753,6 +766,9 @@ func (p *genericProvider) accessFor(m packageformat.Manifest) providerServiceAcc
 		return access
 	}
 	hosts := m.Transport.Hosts()
+	if servedByGeneric(m) {
+		access.sources = append([]transport.Source{}, m.Transport.Sources...)
+	}
 	access.services = []extensionServiceView{{Name: packageformat.HTTPService, Label: "Consulter " + m.Name, Description: "Recherches, fiches et images depuis " + strings.Join(hosts, ", ") + ". Les clés restent gérées par Mosaune. Retirer cet accès arrête aussi les consultations en cours ; les fiches déjà enregistrées restent disponibles.", Operations: []string{"get"}}}
 	return access
 }

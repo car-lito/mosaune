@@ -132,14 +132,15 @@ func TestDeclaredRedirects(t *testing.T) {
 	}
 
 	// An update declaring the mirror: preview asks for consent, the
-	// installation withdraws it, nothing reaches the mirror before a new grant.
+	// installation withdraws the consent of that source, nothing reaches the
+	// mirror before a new grant.
 	declared := signExample(t, key, withMirror(t, "1.1.0"))
 	w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/preview", declared.Archive, "", "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"consentNeeded":true`) || !strings.Contains(w.Body.String(), "miroir.exemple.invalid") {
 		t.Fatal("preview", w.Code, w.Body.String())
 	}
 	install(declared, plain.Checksum)
-	if err := artwork("/affiches/miroir.jpg"); !errors.Is(err, errProviderAccessDenied) || source.reached("miroir.exemple.invalid") {
+	if err := artwork("/affiches/miroir.jpg"); !errors.Is(err, errSourceAccessDenied) || source.reached("miroir.exemple.invalid") {
 		t.Fatal("new redirect destination used under the old consent", err)
 	}
 	if !slices.Contains(p.Info().NetworkHosts, "miroir.exemple.invalid") || !strings.Contains(p.ServiceAccess().services[0].Description, "miroir.exemple.invalid") {
@@ -160,11 +161,12 @@ func TestDeclaredRedirects(t *testing.T) {
 		t.Fatal("undeclared destination reached", source.requests)
 	}
 	// Restoring the version without the mirror narrows access: the consent is
-	// kept, and the mirror is no longer followed.
+	// kept (narrowed to the remaining destinations), and the mirror is no
+	// longer followed.
 	if w := call(t, h, "POST", "/api/v1/provider-packages/exemple/rollback", token, map[string]string{"checksum": declared.Checksum, "previousChecksum": plain.Checksum}); w.Code != 204 {
 		t.Fatal("rollback", w.Code, w.Body.String())
 	}
-	if err := artwork("/affiches/miroir.jpg"); err == nil || errors.Is(err, errProviderAccessDenied) {
+	if err := artwork("/affiches/miroir.jpg"); err == nil || errors.Is(err, errProviderAccessDenied) || errors.Is(err, errSourceAccessDenied) {
 		t.Fatal("restored version", err)
 	}
 }

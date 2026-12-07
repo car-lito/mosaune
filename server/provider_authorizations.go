@@ -6,6 +6,7 @@ import (
 	"errors"
 	"mosaune/extensionkit/authorization"
 	"mosaune/extensionkit/protocol"
+	"mosaune/extensionkit/transport"
 )
 
 var errProviderAccessDenied = errors.New("L’accès en ligne de ce fournisseur est retiré. Un administrateur peut le rétablir dans les accès de l’extension. Les fiches enregistrées restent disponibles.")
@@ -21,6 +22,36 @@ type providerServiceAccess struct {
 	owner     string
 	lifecycle *providerLifecycle
 	services  []extensionServiceView
+	// sources: the declared sources of a package served by the generic
+	// adapter, consented one by one under the module switch. nil for an
+	// adapter without per-source consent.
+	sources []transport.Source
+}
+
+// authorizationView is the access state shown to the administrator: the
+// module switch, and the consent of each declared source.
+type authorizationView struct {
+	authorization.State
+	Sources []sourceConsentView `json:"sources,omitempty"`
+}
+
+func (a providerServiceAccess) view(ctx context.Context) (authorizationView, error) {
+	state, err := a.read(ctx)
+	if err != nil || a.sources == nil {
+		return authorizationView{State: state}, err
+	}
+	stored, err := readSourceConsents(ctx, a.db, a.owner)
+	if err != nil {
+		return authorizationView{}, err
+	}
+	granted := consentedSources(stored, a.sources)
+	on := a.allows(state)
+	view := authorizationView{State: state, Sources: []sourceConsentView{}}
+	for _, s := range a.sources {
+		_, ok := granted[s.ID]
+		view.Sources = append(view.Sources, sourceConsentView{ID: s.ID, Destinations: sourceDestinations(s), Granted: on && ok})
+	}
+	return view, nil
 }
 
 func (a providerServiceAccess) valid() bool {
@@ -83,7 +114,15 @@ func (a providerServiceAccess) allows(state authorization.State) bool {
 // Persist first, then cancel leases under the same lock used by providerCommit.
 // Failed writes leave both current calls and effective permissions unchanged.
 func (a providerServiceAccess) apply(ctx context.Context, patch authorization.Patch) error {
-	if !a.valid() {
+	return a.applySources(ctx, patch, nil)
+}
+
+// applySources also records the consented sources of a generic package.
+// sources nil grants every declared source with the module switch (the
+// meaning of the single switch before per-source consent); a list grants
+// exactly those. Withdrawing any consent stops the module's current calls.
+func (a providerServiceAccess) applySources(ctx context.Context, patch authorization.Patch, sources *[]string) error {
+	if !a.valid() || a.sources == nil && sources != nil {
 		return authorization.ErrInvalid
 	}
 	for _, requested := range patch.Granted {
@@ -123,13 +162,43 @@ func (a providerServiceAccess) apply(ctx context.Context, patch authorization.Pa
 	if err != nil {
 		return err
 	}
+	var consented map[string]string
+	if a.sources != nil {
+		chosen, e := sourceChoice(a.sources, a.allows(state), sources)
+		if e != nil {
+			return e
+		}
+		if err = writeSourceConsents(ctx, tx, a.owner, a.sources, chosen); err != nil {
+			return err
+		}
+		stored, e := readSourceConsents(ctx, tx, a.owner)
+		if e != nil {
+			return e
+		}
+		consented = consentedSources(stored, a.sources)
+	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
 	a.lifecycle.accessDenied = !a.allows(state)
-	if a.lifecycle.accessDenied {
+	withdrawn := false
+	if a.sources != nil {
+		for id, fp := range a.lifecycle.sources {
+			if consented[id] != fp {
+				withdrawn = true
+			}
+		}
+		a.lifecycle.sources = consented
+	}
+	// Withdrawing one source stops every current call of the module (owner's
+	// decision, E3 lot 3): simple, and no call outlives a consent it used.
+	if a.lifecycle.accessDenied || withdrawn {
+		cause := errProviderAccessDenied
+		if !a.lifecycle.accessDenied {
+			cause = errSourceAccessDenied
+		}
 		for _, cancel := range a.lifecycle.calls {
-			cancel(errProviderAccessDenied)
+			cancel(cause)
 		}
 	}
 	return nil
@@ -141,9 +210,18 @@ func (a providerServiceAccess) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var consented map[string]string
+	if a.sources != nil {
+		stored, err := readSourceConsents(ctx, a.db, a.owner)
+		if err != nil {
+			return err
+		}
+		consented = consentedSources(stored, a.sources)
+	}
 	a.lifecycle.mu.Lock()
 	defer a.lifecycle.mu.Unlock()
 	a.lifecycle.accessDenied = !a.allows(state)
+	a.lifecycle.sources = consented
 	return nil
 }
 

@@ -144,7 +144,9 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.125 (#19) :** l’aperçu annonce l’état que donnera l’installation (`activeAfterInstall`, règle de l’installation relue sans écriture) et l’accord demandé, même sans version précédente, dans le dépôt comme à l’import. Présentation commune et générique.
   - **À faire :** recette dans l’interface avec le propriétaire. Ensuite, retrait du code propre à MusicBrainz, après vérification des dépendances et avec un parcours de compatibilité pour les installations non migrées : la migration reste volontaire. Essai visuel par une instance de test isolée à prévoir (revue de la 0.0.114).
 
-- **Lot 3 — accords réseau par source (préparation, 7 décembre 2026, base 0.0.130).** Rien n’est encore modifié dans le produit.
+- **Lot 3 — accords réseau par source (préparation, 7 décembre 2026, base 0.0.130).**
+
+  **Livré en 0.0.131 (3a, 3b, 3c), à valider par la revue :** accords par source sur l’adaptateur générique, migration (schéma 55), contrôle avant le réseau, contrat d’accès avec `sources`, cases par source, aperçu nommant les sources en attente. Écart avec la proposition ci-dessous : l’accord d’une source n’est pas lié à une empreinte exacte mais à l’ensemble de ses destinations. Une mise à jour qui en retire garde donc l’accord, réduit à celles qui restent, comme la règle précédente pour une restauration plus étroite. Détails dans [PROVIDERS](../extensions/PROVIDERS.md). Les adaptateurs approuvés (TMDB 0.8.x, MusicBrainz intégré) gardent leur accord unique.
 
   **Existant.**
   - L’accord est un interrupteur unique par module : service `metadata.http.v1`, opération `get` (`extension_authorizations`, une ligne par module). Il couvre toutes les destinations du paquet installé, affichées ensemble (`NetworkHosts`).
@@ -167,9 +169,9 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **3b :** contrat HTTP et formulaire d’accès par source.
   - **3c :** aperçu d’installation et de mise à jour par source, dans le dépôt comme à l’import.
 
-  **Décisions à prendre (propriétaire, revue GPT).**
-  - Accord partiel : un module peut-il fonctionner avec une partie de ses sources refusées (par exemple sans source d’images) ? Proposition : oui ; chaque appel à une source refusée échoue avant le réseau, et la carte signale les sources sans accord. Variante : le module reste inutilisable tant qu’une source déclarée « requise » n’a pas d’accord, ce qui demande un champ `required` dans le profil de transport.
-  - Retrait de l’accord d’une seule source : annuler tous les appels du module (simple, sûr ; proposé) ou seulement ceux de cette source.
+  **Décisions (propriétaire, 7 décembre 2026 : « Continue », sur les propositions ; revue GPT à venir).**
+  - Accord partiel permis : un module fonctionne avec une partie de ses sources ; chaque appel à une source refusée échoue avant le réseau, et la carte signale les sources sans accord. La variante des sources « requises » n’est pas retenue.
+  - Retrait de l’accord d’une seule source : tous les appels en cours du module sont annulés.
 
 ## Décisions du propriétaire (30 novembre 2026)
 

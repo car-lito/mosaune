@@ -1,9 +1,10 @@
 {
- "comment": "Facts of real provider package previews (#19). Checked against the server by provider_official_releases_test.go and provider_generic_music_test.go; rendered by provider-management.test.mjs.",
+ "comment": "Facts of real provider package previews (#19). Checked against the server by provider_official_releases_test.go, provider_generic_music_test.go and provider_source_consents_test.go; rendered by provider-management.test.mjs.",
  "cases": {
   "bundled-migration-active": {"previousVersion": "", "consentNeeded": true, "activeAfterInstall": true},
   "bundled-migration-paused": {"previousVersion": "", "consentNeeded": true, "activeAfterInstall": false},
   "update-active": {"previousVersion": "0.8.0", "consentNeeded": true, "activeAfterInstall": true},
-  "new-provider": {"previousVersion": "", "consentNeeded": true, "activeAfterInstall": false}
+  "new-provider": {"previousVersion": "", "consentNeeded": true, "activeAfterInstall": false},
+  "update-new-source": {"previousVersion": "1.0.0", "consentNeeded": true, "activeAfterInstall": true, "pendingSources": ["miroir"]}
  }
 }

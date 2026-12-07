@@ -205,13 +205,21 @@ func (h providerPackageHost) commit(ctx context.Context, tx *sql.Tx, pack, curre
 	if err == nil {
 		err = (authorization.SQLStore{DB: tx}).Register(ctx, pack.Manifest.Descriptor)
 	}
-	// A consent covers the origins of the package it was given for. Until
-	// per-source consent (E3 lot 3), any new or changed origin withdraws the
-	// whole grant. A consent kept after a removal (with the module's settings)
-	// never covers a reinstallation: nothing is installed to compare with, so
-	// the new package always starts without network access.
-	if err == nil && (current.Checksum == "" || networkWidened(current.Manifest, pack.Manifest)) {
-		err = revokeServiceAccess(ctx, tx, pack.Manifest.Descriptor.ID)
+	// A consent covers the destinations of the package it was given for. A
+	// consent kept after a removal (with the module's settings) never covers a
+	// reinstallation: nothing is installed to compare with, so the new package
+	// starts without network access. On the generic adapter, consent is per
+	// source (E3 lot 3): an update keeps the module switch and the consents of
+	// unchanged sources, and new or changed sources wait for the
+	// administrator. Another adapter keeps the former rule: any new or changed
+	// destination withdraws the whole grant.
+	fresh := current.Checksum == ""
+	owner := pack.Manifest.Descriptor.ID
+	if err == nil && (fresh || !servedByGeneric(pack.Manifest) && networkWidened(current.Manifest, pack.Manifest)) {
+		err = revokeServiceAccess(ctx, tx, owner)
+	}
+	if err == nil {
+		err = reconcileSourceConsents(ctx, tx, owner, current.Manifest, pack.Manifest, fresh)
 	}
 	return err
 }
@@ -293,6 +301,29 @@ func revokeServiceAccess(ctx context.Context, tx *sql.Tx, owner string) error {
 		return nil
 	}
 	return store.Apply(ctx, owner, authorization.Patch{Revision: &state.Revision})
+}
+
+// archiveManifest reads the manifest of a stored archive (already
+// authenticated when it was installed), for migrations only.
+func archiveManifest(raw []byte) (packageformat.Manifest, bool) {
+	var m packageformat.Manifest
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return m, false
+	}
+	for _, f := range z.File {
+		if f.Name != "extension.json" || f.UncompressedSize64 > 64<<10 {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			return m, false
+		}
+		err = json.NewDecoder(io.LimitReader(r, 64<<10)).Decode(&m)
+		r.Close()
+		return m, err == nil
+	}
+	return m, false
 }
 
 // archiveModuleID reads the module identity of a stored archive (already

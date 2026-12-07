@@ -558,8 +558,9 @@ func TestModuleIdentityIsOwned(t *testing.T) {
 }
 
 // An update or restoration that adds or changes a network origin withdraws
-// the consent (owner review of 0.0.105): nothing is sent to the new origin
-// until the administrator grants access again.
+// the consent of that source (owner review of 0.0.105, per source since E3
+// lot 3): nothing is sent to the new origin until the administrator grants
+// it again, while the module switch and unchanged sources keep theirs.
 func TestChangedSourceWithdrawsConsent(t *testing.T) {
 	c, _ := testCatalog(t)
 	ctx := context.Background()
@@ -620,19 +621,33 @@ func TestChangedSourceWithdrawsConsent(t *testing.T) {
 	}
 	// A new origin: refused before any request, until granted again.
 	install(next, first.Checksum)
-	if err := search(); !errors.Is(err, errProviderAccessDenied) || source.seen("other.exemple.invalid") {
+	if err := search(); !errors.Is(err, errSourceAccessDenied) || source.seen("other.exemple.invalid") {
 		t.Fatal("new origin used under old consent", err, source.requests)
+	}
+	// Only the changed source waits: the module switch and the unchanged
+	// image sources keep their consent.
+	if view, err := p.ServiceAccess().view(ctx); err != nil || !view.Allows(f.HTTPService, "get") || len(view.Sources) != 3 {
+		t.Fatal("module switch", view, err)
+	} else {
+		for _, s := range view.Sources {
+			if s.Granted != (s.ID != "catalogue") {
+				t.Fatal("source consent", s)
+			}
+		}
+	}
+	if runtime := p.providerRuntime(); !runtime["serviceAccess"] || runtime["sourceAccess"] {
+		t.Fatal("card", runtime)
 	}
 	grant()
 	// The fictional source does not serve this origin: only the attempt counts.
-	if err := search(); errors.Is(err, errProviderAccessDenied) || !source.seen("other.exemple.invalid") {
+	if err := search(); errors.Is(err, errSourceAccessDenied) || !source.seen("other.exemple.invalid") {
 		t.Fatal("new consent", err)
 	}
 	// Restoring the previous origin is also a change: consent withdrawn again.
 	if w := call(t, h, "POST", "/api/v1/provider-packages/exemple/rollback", token, map[string]string{"checksum": next.Checksum, "previousChecksum": first.Checksum}); w.Code != 204 {
 		t.Fatal("rollback", w.Code, w.Body.String())
 	}
-	if err := search(); !errors.Is(err, errProviderAccessDenied) {
+	if err := search(); !errors.Is(err, errSourceAccessDenied) {
 		t.Fatal("restored origin used under the newer consent", err)
 	}
 }

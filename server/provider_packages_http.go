@@ -222,15 +222,38 @@ func (c *catalog) packageUpload(w http.ResponseWriter, r *http.Request, p metada
 					consentNeeded = consentNeeded || e != nil || !granted
 				}
 			}
-			if pack.Manifest.Transport != nil && err == nil && networkWidened(old.Manifest, pack.Manifest) {
+			if pack.Manifest.Transport != nil && err == nil && !servedByGeneric(pack.Manifest) && networkWidened(old.Manifest, pack.Manifest) {
 				consentNeeded = true
 			}
+		}
+		// Generic packages (E3 lot 3): an update keeps the module switch and the
+		// consent of sources whose destinations stay within it; the others are
+		// named. A first installation starts without any consent.
+		var pendingSources []string
+		if servedByGeneric(pack.Manifest) && pack.Manifest.Transport != nil && !consentNeeded && (err != nil || old.Checksum == "") {
+			consentNeeded = true // a consent kept after a removal never covers a reinstallation
+		} else if servedByGeneric(pack.Manifest) && pack.Manifest.Transport != nil && !consentNeeded {
+			stored, e := readSourceConsents(r.Context(), c.db, pack.Manifest.Descriptor.ID)
+			if e != nil {
+				problem(w, 500, "Autorisations indisponibles.")
+				return
+			}
+			kept := consentedSources(stored, pack.Manifest.Transport.Sources)
+			for _, s := range pack.Manifest.Transport.Sources {
+				if _, ok := kept[s.ID]; !ok {
+					pendingSources = append(pendingSources, s.ID)
+				}
+			}
+			consentNeeded = len(pendingSources) > 0
 		}
 		provider := ""
 		if pack.Manifest.Provider != nil {
 			provider = pack.Manifest.Provider.ID
 		}
 		view := map[string]any{"package": pack, "provider": provider, "previousChecksum": old.Checksum, "previousVersion": old.Manifest.Descriptor.Version, "signer": p.packageSigner(), "services": services, "consentNeeded": consentNeeded}
+		if len(pendingSources) > 0 {
+			view["pendingSources"] = pendingSources
+		}
 		// The activation the installation would keep, by the adapter's own rule
 		// (a bundled adapter replaced by its package may stay active). Absent
 		// when the adapter cannot tell: the screen then announces no state.

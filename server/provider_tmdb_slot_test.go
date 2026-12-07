@@ -727,7 +727,21 @@ func TestTMDBAdminJourneyAfterMigration(t *testing.T) {
 	grant := func() {
 		t.Helper()
 		s := consent()
-		if w := call(t, h, "PUT", owner+"/authorizations", token, authorization.Patch{Revision: &s.Revision, Granted: s.Requested}); w.Code != 204 {
+		// The generic adapter consents source by source (E3 lot 3): every
+		// declared source here.
+		var view struct {
+			Sources []sourceConsentView `json:"sources"`
+		}
+		_ = json.Unmarshal(call(t, h, "GET", owner+"/authorizations", token, nil).Body.Bytes(), &view)
+		body := map[string]any{"revision": s.Revision, "granted": s.Requested}
+		if view.Sources != nil {
+			ids := []string{}
+			for _, source := range view.Sources {
+				ids = append(ids, source.ID)
+			}
+			body["sources"] = ids
+		}
+		if w := call(t, h, "PUT", owner+"/authorizations", token, body); w.Code != 204 {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}

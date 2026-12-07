@@ -1,3 +1,17 @@
+## 0.0.131 — accords réseau par source (E3 lot 3)
+
+Refs #3. Décisions du propriétaire : accord partiel permis ; retirer l’accord d’une source arrête tous les appels du module.
+- **Avant.** Un module avait un seul accord réseau ; une mise à jour qui ajoutait une adresse le retirait entièrement.
+- **Accord par source** (adaptateur générique). L’accord du module reste l’interrupteur général ; chaque source déclarée a son propre accord, pour les destinations qu’elle avait à ce moment. Une source sans accord n’est jamais contactée, avant le réseau comme avant le cache ; les autres fonctionnent.
+- **Mises à jour.** Une source dont les destinations restent incluses garde son accord, réduit à celles-ci ; une source nouvelle ou élargie attend. L’aperçu nomme ces sources, la carte affiche « Source en attente d’accord ». Une réinstallation repart sans accord.
+- **Formulaire et contrat.** Une case par source sous l’accord du module. `GET …/authorizations` ajoute `sources` ; `PUT` demande la liste exacte des sources accordées (obligatoire pour accorder, jamais implicite), sans champ inconnu et avec contrôle de révision.
+- **Migration** (schéma 55). Un module qui avait l’accord reçoit celui de toutes les sources de son paquet installé ; aucun élargissement.
+- Adaptateurs approuvés (TMDB 0.8.x, MusicBrainz intégré) inchangés.
+- **Tests.**
+  - Ciblés : `server/provider_source_consents_test.go` (accord partiel, refus avant le réseau, écritures refusées, annulation, mise à jour avec nouvelle source et révision, migration) et tests de redirections et de changement de source adaptés.
+  - Web : `provider-management.test.mjs` (requête explicite, choix des sources, texte d’aperçu).
+  - Pas d’essai navigateur ni de test de composant rendu.
+
 ## 0.0.130 — liens depuis un autre site, chargements périmés
 
 Refs #21, #22, #3.

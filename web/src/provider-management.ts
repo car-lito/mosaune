@@ -8,7 +8,40 @@ export function providerStatus(p:ProviderManagement):string {
  if(p.runtime?.safeMode)return 'Mode de secours';
  if(p.runtime?.enabled===false)return 'Module en pause';
  if(p.runtime?.serviceAccess===false)return 'Accès en ligne retiré';
+ // Per-source consent (E3 lot 3): the module works, but a declared source
+ // (added or widened by an update, or refused) waits for consent.
+ if(p.runtime?.sourceAccess===false)return 'Source en attente d’accord';
  return p.available?'Actif':'Indisponible';
+}
+// Network access of a module: the module switch (services and operations)
+// and, for a package served by the generic adapter, the consent of each
+// declared source (E3 lot 3).
+export type AccessService={name:string;operations:string[]};
+export type AccessSource={id:string;destinations:string[];granted:boolean};
+export type ModuleAccess={revision:number;requested:AccessService[];granted:AccessService[];sources?:AccessSource[]};
+export const sourceChoiceKey=(id:string)=>'source:'+id;
+export function accessChoices(a:ModuleAccess):Record<string,boolean>{
+ const choices:Record<string,boolean>={};
+ for(const service of a.requested)for(const op of service.operations)choices[service.name+'/'+op]=a.granted.some(s=>s.name===service.name&&s.operations.includes(op));
+ for(const source of a.sources??[])choices[sourceChoiceKey(source.id)]=source.granted;
+ return choices;
+}
+// Turning the module switch on while no source is chosen proposes every
+// source (checked on screen, saved only by the administrator); any other
+// change applies as is.
+export function chooseAccess(a:ModuleAccess,choices:Record<string,boolean>,key:string,value:boolean):Record<string,boolean>{
+ const next={...choices,[key]:value};
+ const sources=a.sources??[];
+ if(value&&!key.startsWith('source:')&&sources.length&&!sources.some(s=>choices[sourceChoiceKey(s.id)]))for(const s of sources)next[sourceChoiceKey(s.id)]=true;
+ return next;
+}
+// The request sent when saving access: explicit fields only. Sources are
+// listed exactly when the module declares them; without the module switch
+// no source is granted.
+export function accessPatch(a:ModuleAccess,choices:Record<string,boolean>):{revision:number;granted:AccessService[];sources?:string[]}{
+ const granted=a.requested.map(s=>({name:s.name,operations:s.operations.filter(op=>choices[s.name+'/'+op])})).filter(s=>s.operations.length);
+ if(!a.sources)return {revision:a.revision,granted};
+ return {revision:a.revision,granted,sources:granted.length?a.sources.filter(s=>choices[sourceChoiceKey(s.id)]).map(s=>s.id):[]};
 }
 // Which settings surface a provider gets. Forms come only from the schema the
 // provider declares; no provider name selects a built-in form or guide.
@@ -52,13 +85,16 @@ export function providerPackageRoute(id:string, action?:'preview'|'install'|'rol
 // package and network consent are separate facts reported by the server:
 // none is inferred from another (#19). activeAfterInstall is absent when the
 // server cannot tell; then no state is promised.
-export type ProviderPackagePreviewFacts={previousVersion?:string;consentNeeded?:boolean;activeAfterInstall?:boolean};
+export type ProviderPackagePreviewFacts={previousVersion?:string;consentNeeded?:boolean;activeAfterInstall?:boolean;pendingSources?:string[]};
 export function providerPackagePreviewText(p:ProviderPackagePreviewFacts):{activation:string;consent:string;restore:string}{
  const update=!!p.previousVersion;
  const activation=p.activeAfterInstall===true?(update?'Le fournisseur est actif et le restera après cette mise à jour.':'Le fournisseur restera actif après l’installation, avec ses choix actuels.')
   :p.activeAfterInstall===false?(update?'Le fournisseur est désactivé et le restera après cette mise à jour. Vous pourrez l’activer depuis sa fiche.':'Le fournisseur sera installé désactivé. Vous pourrez l’activer depuis sa fiche.')
   :(update?'Une mise à jour conserve l’état actif ou désactivé du fournisseur.':'L’état du fournisseur après installation sera indiqué sur sa fiche.');
- const consent=p.consentNeeded?'Ce paquet demande un accès en ligne qui n’est pas encore autorisé. Après l’installation, le fournisseur restera sans consultation en ligne jusqu’à votre accord dans ses réglages, rubrique « Accès du module ».':'';
+ // Per-source consent (E3 lot 3): an update that adds or widens sources
+ // names them; the module switch and the other sources keep their consent.
+ const pending=p.pendingSources??[];
+ const consent=!p.consentNeeded?'':pending.length?'Cette mise à jour ajoute ou élargit '+(pending.length>1?'les sources réseau ':'la source réseau ')+pending.map(s=>'« '+s+' »').join(', ')+', pas encore '+(pending.length>1?'autorisées':'autorisée')+'. Après l’installation, '+(pending.length>1?'elles resteront':'elle restera')+' sans accès jusqu’à votre accord dans ses réglages, rubrique « Accès du module » ; les autres sources continuent de fonctionner.':'Ce paquet demande un accès en ligne qui n’est pas encore autorisé. Après l’installation, le fournisseur restera sans consultation en ligne jusqu’à votre accord dans ses réglages, rubrique « Accès du module ».';
  const restore=update?'Si le nouveau module ne démarre pas, la version actuelle reste en place. Après réussite, elle reste disponible pour restauration.':'';
  return {activation,consent,restore};
 }

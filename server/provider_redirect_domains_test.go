@@ -128,14 +128,15 @@ func TestDeclaredRedirectDomains(t *testing.T) {
 
 	// Turning the exact origin into a set of subdomains is a widening: the
 	// preview shows the scope and asks for consent, the installation
-	// withdraws it, nothing reaches a storage host before a new grant.
+	// withdraws the consent of that source, nothing reaches a storage host
+	// before a new grant.
 	scoped := signExample(t, key, withStorage(t, "1.1.0"))
 	w := uploadArchive(t, h, token, "/api/v1/provider-package-installs/preview", scoped.Archive, "", "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"consentNeeded":true`) || !strings.Contains(w.Body.String(), "*.miroir.exemple.invalid") {
 		t.Fatal("preview", w.Code, w.Body.String())
 	}
 	install(scoped, exact.Checksum)
-	if err := artwork("stockage.jpg"); !errors.Is(err, errProviderAccessDenied) || source.reached("ia800100.") {
+	if err := artwork("stockage.jpg"); !errors.Is(err, errSourceAccessDenied) || source.reached("ia800100.") {
 		t.Fatal("subdomains used under the old consent", err)
 	}
 	if !slices.Contains(p.Info().NetworkHosts, "*.miroir.exemple.invalid") || !strings.Contains(p.ServiceAccess().services[0].Description, "*.miroir.exemple.invalid") {

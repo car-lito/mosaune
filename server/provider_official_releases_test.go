@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -129,9 +130,10 @@ func TestOfficialReleasesNotInstalledAutomatically(t *testing.T) {
 
 // previewFacts is what the provider package screens render (#19).
 type previewFacts struct {
-	PreviousVersion    string `json:"previousVersion"`
-	ConsentNeeded      bool   `json:"consentNeeded"`
-	ActiveAfterInstall *bool  `json:"activeAfterInstall"`
+	PreviousVersion    string   `json:"previousVersion"`
+	ConsentNeeded      bool     `json:"consentNeeded"`
+	ActiveAfterInstall *bool    `json:"activeAfterInstall"`
+	PendingSources     []string `json:"pendingSources"`
 }
 
 // checkPreviewFacts compares a real preview response with the case the web
@@ -150,7 +152,7 @@ func checkPreviewFacts(t *testing.T, name string, body []byte) previewFacts {
 		t.Fatal("preview facts", err, string(body))
 	}
 	want, ok := fixture.Cases[name]
-	if !ok || got.ActiveAfterInstall == nil || want.ActiveAfterInstall == nil || got.PreviousVersion != want.PreviousVersion || got.ConsentNeeded != want.ConsentNeeded || *got.ActiveAfterInstall != *want.ActiveAfterInstall {
+	if !ok || got.ActiveAfterInstall == nil || want.ActiveAfterInstall == nil || got.PreviousVersion != want.PreviousVersion || got.ConsentNeeded != want.ConsentNeeded || *got.ActiveAfterInstall != *want.ActiveAfterInstall || !slices.Equal(got.PendingSources, want.PendingSources) {
 		t.Fatalf("preview %s: got %s, rendered case %+v", name, body, want)
 	}
 	return got

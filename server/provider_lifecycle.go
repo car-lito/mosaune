@@ -23,8 +23,12 @@ type providerLifecycle struct {
 	disabled          bool
 	accessDenied      bool
 	moduleUnavailable bool
-	next              uint64
-	calls             map[uint64]context.CancelCauseFunc
+	// sources: consented sources (id → destinations fingerprint) of a
+	// package served by the generic adapter; nil until loaded (no source
+	// allowed). See provider_source_consents.go.
+	sources map[string]string
+	next    uint64
+	calls   map[uint64]context.CancelCauseFunc
 }
 type lifecycleProvider interface{ lifecycle() *providerLifecycle }
 type providerStateManager interface {

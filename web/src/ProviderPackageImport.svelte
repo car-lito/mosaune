@@ -6,7 +6,7 @@
  function changeProvider(){preview=null;file=null;error='';if(input)input.value='';}
 
  let input:HTMLInputElement;let file:File|null=null;let busy=false;let error='';
- type Preview={package:{manifest:{name:string;description:string;minCore:string;module:{version:string}};checksum:string};provider:string;previousVersion:string;previousChecksum:string;signer:string;services:{label:string;description:string}[];consentNeeded?:boolean;activeAfterInstall?:boolean};
+ type Preview={package:{manifest:{name:string;description:string;minCore:string;module:{version:string}};checksum:string};provider:string;previousVersion:string;previousChecksum:string;signer:string;services:{label:string;description:string}[];consentNeeded?:boolean;activeAfterInstall?:boolean;pendingSources?:string[]};
  let preview:Preview|null=null;
  function route(action:'preview'|'install'){return providerId===NEW_PROVIDER?newProviderPackageRoute(action):providerPackageRoute(providerId,action)}
  async function upload(action:'preview'|'install'){if(!file)throw Error('Choisissez un paquet.');const r=await fetch('/api/v1/'+route(action),{method:'POST',headers:{'Content-Type':'application/zip','X-Mosaune-Token':token,'X-Mosaune-Package-Checksum':preview?.package.checksum??'','X-Mosaune-Previous-Checksum':preview?.previousChecksum??''},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Paquet non accepté.');return data;}
