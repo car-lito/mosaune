@@ -173,6 +173,34 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - Accord partiel permis : un module fonctionne avec une partie de ses sources ; chaque appel à une source refusée échoue avant le réseau, et la carte signale les sources sans accord. La variante des sources « requises » n’est pas retenue.
   - Retrait de l’accord d’une seule source : tous les appels en cours du module sont annulés.
 
+- **Lot 4 — connecteurs de téléchargement déclarés (préparation, 8 décembre 2026, base 0.0.133).**
+
+  **Déjà déclaré par le composant de demandes.** Le composant `acquisition` (module WASI remplaçable de Films et Séries) fournit, connecteur par connecteur : opérations et chemins relatifs (`describe-transport`), formats JSON (`describe-wire`), programme d’envoi (`submission-workflow`), aperçu, suivi, association des imports et disponibilité. L’hôte garde l’adresse saisie par l’administrateur, la clé dans l’espace secret, l’en-tête d’authentification, les délais et tailles bornés, le refus des redirections ; le module ne fournit ni autorité, ni en-tête, ni paramètre libre.
+
+  **Encore fixé par l’hôte :**
+
+  | Où | Constat |
+  |---|---|
+  | `extension-kit/acquisitionconfig` | Liste `connectors` : `radarr` → Films, `sonarr` → Séries ; un seul connecteur par type ; propriétaires de réglages réservés dérivés de cette liste ; formulaire de connexion fixe (adresse, clé, profil, destination, bibliothèque). |
+  | `capabilities/acquisition/v1` | Les validations (requête, transport, formats, programme, suivi, observations, aperçu) testent les noms `radarr` et `sonarr` au lieu d’un comportement déclaré. |
+  | `server/acquisition_arr.go` | Espace d’identifiants demandé au fournisseur fixé par type (`tmdb` pour Films, `tvdb` pour Séries) ; contrôle d’identité du service par le champ `appName` égal au nom du connecteur ; en-tête `X-Api-Key`. |
+  | Routes, formulaires, paquets | Parcourent la liste de l’hôte (`ConnectorFor`, `ConnectorKind`, `Connectors`), dans `acquisition*.go`, `extraction_packages.go`, `acquisition.ts`, `DownloadConnector.svelte`. |
+
+  **Proposition.**
+  1. **Déclaration versionnée** par le composant de demandes (`describe-connectors`) : identifiant (motif restreint), libellé, type servi, modèle de comportement (`film` ou `série`, les deux modèles que le contrat sait déjà valider), espace d’identifiants demandé au fournisseur, nom attendu dans la réponse d’état. Les validations du contrat portent sur le modèle déclaré, plus sur le nom.
+  2. **L’hôte garde** l’adresse saisie, la clé secrète, l’en-tête d’authentification (liste fermée, `X-Api-Key` pour ce lot), délais, tailles, refus des redirections. Aucune capacité nouvelle n’est donnée au module.
+  3. **Réglages** sous `mosaune.acquisition.<identifiant déclaré>`. Radarr et Sonarr gardent leurs propriétaires, réglages et clés. Un connecteur absent d’une nouvelle version est mis en pause, sans perte de réglages ; le retrait du dernier composant suit la règle actuelle (`Reconcile`).
+  4. **Compatibilité.** Le composant fourni déclare `radarr` et `sonarr` à l’identique. Un ancien composant sans `describe-connectors` garde la liste historique, figée dans le code de compatibilité ; elle ne sert plus de source pour un nouveau connecteur.
+  5. **Preuve.** Un composant de demandes d’exemple (vrai module WASM) déclare un connecteur fictif servi par un serveur de test local : réglages, aperçu, envoi, suivi et retrait, sans modifier `acquisitionconfig` ni nommer ce connecteur dans le serveur.
+
+  **Découpage proposé.** 4a : déclaration, contrat par modèle et compatibilité, tests serveur. 4b : réglages, routes et formulaire génériques. 4c : composant d’exemple et preuve complète.
+
+  **Décisions du propriétaire (8 décembre 2026).**
+  - **Un connecteur actif par type.** Plusieurs connecteurs peuvent être déclarés ; l’administrateur choisit celui qui sert chaque type. Le choix de la destination à chaque demande est reporté.
+  - **Déclaration par le composant de demandes**, remplaçable en bloc. Des paquets de connecteurs séparés et cumulables relèvent d’E4.
+  - **Signature reconnue exigée** pour tout connecteur autre que ceux de la liste historique (Radarr, Sonarr) : le composant qui le déclare doit être signé par une clé de confiance (la clé officielle seule par défaut). Un composant importé sans signature garde les règles actuelles et ne peut déclarer que les connecteurs historiques.
+  - **L’adresse saisie vaut accord réseau** : elle vient de l’administrateur, pas du paquet. L’enregistrer avec sa clé autorise les appels vers elle seule ; redirections toujours refusées, aucune case d’accord supplémentaire.
+
 ## Décisions du propriétaire (30 novembre 2026)
 
 - **Confiance :** la clé officielle reste la seule clé reconnue par défaut. L’ajout de clés communautaires par l’administrateur sera conçu plus tard. Ajouter un dépôt GitHub ne donne jamais de confiance automatique.
