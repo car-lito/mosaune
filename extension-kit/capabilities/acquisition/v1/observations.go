@@ -8,6 +8,8 @@ import (
 type ObservationQuery struct {
 	Connector string `json:"connector"`
 	RemoteID  int    `json:"remoteId"`
+	// Model is sent only for a declared, non-historical connector (0.0.134).
+	Model string `json:"model,omitempty"`
 }
 type ObservationRead struct {
 	Operation string `json:"operation"`
@@ -24,7 +26,8 @@ type ObservationPlan struct {
 
 func (p ObservationPlan) Validate(q ObservationQuery) error {
 	bad := errors.New("invalid acquisition observation plan")
-	if p.Version != 1 || (q.Connector != "radarr" && q.Connector != "sonarr") || q.RemoteID < 0 {
+	model := ConnectorModel(q.Connector, q.Model)
+	if p.Version != 1 || model == "" || q.RemoteID < 0 {
 		return bad
 	}
 	if q.RemoteID == 0 {
@@ -33,7 +36,7 @@ func (p ObservationPlan) Validate(q ObservationQuery) error {
 		}
 		return nil
 	}
-	series := q.Connector == "sonarr"
+	series := model == ModelSeries
 	count := 1
 	if series {
 		count = 2

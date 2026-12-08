@@ -10,14 +10,14 @@ import (
 //go:embed transport.json
 var transportJSON []byte
 
-func transport(connector string) (a.Transport, error) {
+func transport(q a.TransportQuery) (a.Transport, error) {
 	var profiles map[string]a.Transport
 	if err := json.Unmarshal(transportJSON, &profiles); err != nil {
 		return a.Transport{}, err
 	}
-	p, ok := profiles[connector]
+	p, ok := profiles[q.Connector]
 	if !ok {
 		return p, errors.New("unknown connector")
 	}
-	return p, p.Validate(connector)
+	return p, p.ValidateFor(q)
 }

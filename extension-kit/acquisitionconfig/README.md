@@ -3,6 +3,7 @@
 Ce paquet est exécuté par le serveur, jamais dans un programme Wasm. Il raccorde la capacité d’acquisition au stockage commun `configuration.SQLStore`. Les formulaires restent décrits par le composant installé ; les contrôles de destinations et les autorisations restent côté serveur.
 
 - Propriétaires réservés : `mosaune.acquisition.radarr` et `mosaune.acquisition.sonarr`. Un programme ne choisit pas son propriétaire SQL. Remplacer l’implémentation conserve la connexion de la capacité.
+- Depuis 0.0.134, un connecteur déclaré par un composant signé a son propre propriétaire `mosaune.acquisition.<identifiant>`, lui aussi réservé (hors API générique des modules). Il ne lit jamais l’adresse ou la clé d’un autre connecteur. Ce magasin accepte tout identifiant valide : c’est aux routes (lot 4b) de vérifier qu’il appartient au composant actif.
 - Champs ordinaires : adresse, activation, profil, destination et bibliothèque. Clé dans l’espace secret. Le profil est stocké en texte dans le schéma commun, mais reste numérique dans l’API.
 - `Load` lit adresse et clé dans un seul instantané SQL. `Save` et `Pause` contrôlent la révision ; une écriture concurrente est refusée. `PrepareConfiguration` ne réutilise la clé qu’à adresse normalisée et connecteur identiques.
 - L’adaptateur HTTP utilise la révision persistante avec l’empreinte du programme et du formulaire. Après sauvegarde, il renvoie une nouvelle empreinte ; un ancien onglet doit recharger ses réglages.

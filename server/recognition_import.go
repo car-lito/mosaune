@@ -143,7 +143,7 @@ func (c *catalog) importRecognition(ctx context.Context, raw []byte, checksum st
 	if plan.BeforeRevision != expected {
 		return registry.ErrConflict
 	}
-	if err := validateExtractionCode(ctx, p); err != nil {
+	if err := validateComponentCode(ctx, p, c.componentSigned(p)); err != nil {
 		return err
 	}
 	return c.commitRecognitionImport(ctx, p, raw, expected, false)
@@ -226,7 +226,7 @@ func (c *catalog) restoreRecognition(ctx context.Context, id string, expected in
 	if p.Manifest.Module.ID != id {
 		return errors.New("Version précédente incohérente.")
 	}
-	if err := validateExtractionCode(ctx, p); err != nil {
+	if err := validateComponentCode(ctx, p, c.componentSigned(p)); err != nil {
 		return err
 	}
 	return c.commitRecognitionImport(ctx, p, raw, expected, true)

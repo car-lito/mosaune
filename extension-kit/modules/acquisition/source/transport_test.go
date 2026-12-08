@@ -8,7 +8,7 @@ import (
 
 func TestTransportProfiles(t *testing.T) {
 	for _, connector := range []string{"radarr", "sonarr"} {
-		p, err := transport(connector)
+		p, err := transport(a.TransportQuery{Connector: connector})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +46,7 @@ func TestTransportProfiles(t *testing.T) {
 func TestTransportGuards(t *testing.T) {
 	for _, name := range []string{"origin", "traversal", "encoded", "backslash", "slash", "query-path", "method", "body-scope", "placeholder", "missing-id", "repeat-id", "unknown-route", "limit", "timeout", "query-injection"} {
 		t.Run(name, func(t *testing.T) {
-			p, _ := transport("radarr")
+			p, _ := transport(a.TransportQuery{Connector: "radarr"})
 			r := p.Routes["find"]
 			switch name {
 			case "origin":

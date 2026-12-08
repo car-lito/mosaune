@@ -52,13 +52,28 @@ func audioTagsImport(p packageformat.Executable) (string, error) {
 	return "audiotags", nil
 }
 
+// validateExtractionCode checks an unsigned component (see validateComponentCode).
 func validateExtractionCode(ctx context.Context, p packageformat.Executable) error {
+	return validateComponentCode(ctx, p, false)
+}
+
+// validateComponentCode runs the component's declarations before install.
+// trusted: the archive is signed by a trusted key, so a request component may
+// declare connectors beyond the historical list.
+func validateComponentCode(ctx context.Context, p packageformat.Executable, trusted bool) error {
 	kind, err := validateRecognitionImport(p)
 	if err != nil {
 		return err
 	}
 	if kind == "acquisition" {
 		reader, err := loadFactProjector(ctx, p.Manifest.Module, p.Code, "acquisition.plan.v1")
+		var declared []a.ConnectorDeclaration
+		if err == nil {
+			declared, err = readAcquisitionConnectors(ctx, reader, p.Manifest.MinCore, trusted)
+			if err != nil {
+				reader.engine.Close()
+			}
+		}
 		if err == nil {
 			if packageformat.Compare(p.Manifest.MinCore, "0.0.60") >= 0 {
 				var info struct {
@@ -70,22 +85,22 @@ func validateExtractionCode(ctx context.Context, p packageformat.Executable) err
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.61") >= 0 {
-				for _, connector := range acquisitionConnectorIDs() {
-					if _, err = readAcquisitionTransport(ctx, reader, connector); err != nil {
+				for _, connector := range declared {
+					if _, err = readAcquisitionTransport(ctx, reader, connectorQuery(connector)); err != nil {
 						break
 					}
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.62") >= 0 {
-				for _, connector := range acquisitionConnectorIDs() {
-					if _, err = readAcquisitionSettings(ctx, reader, connector); err != nil {
+				for _, connector := range declared {
+					if _, err = readAcquisitionSettings(ctx, reader, connectorQuery(connector)); err != nil {
 						break
 					}
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.63") >= 0 {
-				for _, connector := range acquisitionConnectorIDs() {
-					if _, err = readAcquisitionWire(ctx, reader, connector); err != nil {
+				for _, connector := range declared {
+					if _, err = readAcquisitionWire(ctx, reader, connectorQuery(connector)); err != nil {
 						break
 					}
 				}
@@ -98,9 +113,10 @@ func validateExtractionCode(ctx context.Context, p packageformat.Executable) err
 				}
 			}
 			if err == nil && packageformat.Compare(p.Manifest.MinCore, "0.0.65") >= 0 {
-				for _, connector := range acquisitionConnectorIDs() {
+				for _, connector := range declared {
+					q := connectorQuery(connector)
 					for _, id := range []int{0, 1} {
-						if _, err = readAcquisitionObservations(ctx, reader, a.ObservationQuery{Connector: connector, RemoteID: id}); err != nil {
+						if _, err = readAcquisitionObservations(ctx, reader, a.ObservationQuery{Connector: q.Connector, Model: q.Model, RemoteID: id}); err != nil {
 							break
 						}
 					}

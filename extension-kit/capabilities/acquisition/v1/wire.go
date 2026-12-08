@@ -16,14 +16,14 @@ type WireFormat struct {
 	Commands map[string]string            `json:"commands"`
 }
 
-func wireVocabulary(connector string) map[string][]string {
+func wireVocabulary(model string) map[string][]string {
 	shapes := map[string][]string{
 		"status": {"appName"}, "profile": {"id", "name"}, "root": {"id", "path"},
 		"resource": {"id", "externalId", "title", "path", "hasFile", "monitored", "qualityProfileId", "rootFolderPath", "addOptions"},
 		"file":     {"id", "relativePath"}, "queue": {"records", "totalRecords"},
 		"row": {"resourceId", "episodeId", "seasonNumber", "size", "sizeleft", "trackedDownloadStatus"},
 	}
-	if connector == "radarr" {
+	if model == ModelFilm {
 		shapes["resource"] = append(shapes["resource"], "minimumAvailability", "movieFile")
 		shapes["addOptions"] = []string{"searchForMovie"}
 		shapes["search"] = []string{"name", "movieIds"}
@@ -37,12 +37,17 @@ func wireVocabulary(connector string) map[string][]string {
 	}
 	return shapes
 }
+// Validate checks a historical connector; ValidateFor any declared one.
 func (f WireFormat) Validate(connector string) error {
+	return f.ValidateFor(TransportQuery{Connector: connector})
+}
+func (f WireFormat) ValidateFor(q TransportQuery) error {
 	bad := errors.New("invalid acquisition JSON format")
-	if (connector != "radarr" && connector != "sonarr") || f.Version != 1 {
+	model := ConnectorModel(q.Connector, q.Model)
+	if model == "" || f.Version != 1 {
 		return bad
 	}
-	shapes := wireVocabulary(connector)
+	shapes := wireVocabulary(model)
 	if len(shapes) != len(f.Fields) {
 		return bad
 	}
@@ -61,7 +66,7 @@ func (f WireFormat) Validate(connector string) error {
 		}
 	}
 	names := []string{"movie"}
-	if connector == "sonarr" {
+	if model == ModelSeries {
 		names = []string{"series", "season"}
 	}
 	if len(f.Commands) != len(names) {
@@ -250,10 +255,13 @@ func (f WireFormat) transform(shape string, array bool, value any, encode bool) 
 // Convert is used only by the host after a validated declaration. It cannot
 // introduce a field value, except a declared name for a confirmed search action.
 func (f WireFormat) Convert(connector, operation string, encode bool, data []byte) ([]byte, error) {
-	if err := f.Validate(connector); err != nil {
+	return f.ConvertFor(TransportQuery{Connector: connector}, operation, encode, data)
+}
+func (f WireFormat) ConvertFor(q TransportQuery, operation string, encode bool, data []byte) ([]byte, error) {
+	if err := f.ValidateFor(q); err != nil {
 		return nil, err
 	}
-	if _, ok := operations(connector)[operation]; !ok {
+	if _, ok := operations(ConnectorModel(q.Connector, q.Model))[operation]; !ok {
 		return nil, errors.New("unknown operation")
 	}
 	shape, array := wireShape(operation, encode)

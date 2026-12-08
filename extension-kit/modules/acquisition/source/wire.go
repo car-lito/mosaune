@@ -10,14 +10,14 @@ import (
 //go:embed wire.json
 var wireJSON []byte
 
-func wireFormat(connector string) (a.WireFormat, error) {
+func wireFormat(q a.TransportQuery) (a.WireFormat, error) {
 	var formats map[string]a.WireFormat
 	if err := json.Unmarshal(wireJSON, &formats); err != nil {
 		return a.WireFormat{}, err
 	}
-	format, ok := formats[connector]
+	format, ok := formats[q.Connector]
 	if !ok {
 		return format, errors.New("unknown connector")
 	}
-	return format, format.Validate(connector)
+	return format, format.ValidateFor(q)
 }

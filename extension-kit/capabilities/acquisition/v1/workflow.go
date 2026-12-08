@@ -72,12 +72,12 @@ func (w Workflow) Validate(q Query) error {
 		switch action.Operation {
 		case "create", "update":
 			expected["monitored"] = Constant(true)
-			seasons = q.Connector == "sonarr"
+			seasons = q.model() == ModelSeries
 			if action.Operation == "create" {
 				expected["qualityProfileId"] = Reference("destination.profile")
 				expected["rootFolderPath"] = Reference("destination.root")
 				drop = append(drop, "path")
-				if q.Connector == "radarr" {
+				if q.model() == ModelFilm {
 					expected["minimumAvailability"] = Constant(p.MinimumAvailability)
 					expected["addOptions"] = Constant(map[string]any{"searchForMovie": p.SearchOnAdd})
 				} else {

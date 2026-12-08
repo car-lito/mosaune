@@ -13,7 +13,7 @@ func track(q a.Tracking) (a.TrackingResult, error) {
 		return r, nil
 	}
 	monitored := q.Monitored
-	if q.Connector == "sonarr" && q.Season >= 0 {
+	if a.ConnectorModel(q.Connector, q.Model) == a.ModelSeries && q.Season >= 0 {
 		for _, s := range q.Seasons {
 			if s.Number == q.Season {
 				monitored = monitored && s.Monitored
@@ -36,7 +36,7 @@ func track(q a.Tracking) (a.TrackingResult, error) {
 		if row.RemoteID != q.RemoteID {
 			continue
 		}
-		if q.Connector == "sonarr" && q.Season >= 0 {
+		if a.ConnectorModel(q.Connector, q.Model) == a.ModelSeries && q.Season >= 0 {
 			s, ok := episodeSeasons[row.EpisodeID]
 			if !ok && row.Season != nil {
 				s, ok = *row.Season, true

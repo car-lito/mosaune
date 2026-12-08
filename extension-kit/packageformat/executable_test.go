@@ -3,6 +3,8 @@ package packageformat_test
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	f "mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
@@ -36,6 +38,46 @@ func TestLocalExecutableFormatIntegrityAndCompatibility(t *testing.T) {
 		}
 	}
 }
+// A publisher signature is optional; only SignedBy with the host's keys trusts it.
+func TestExecutableSignature(t *testing.T) {
+	code := []byte{0, 97, 115, 109, 1, 0, 0, 0}
+	public, private, _ := ed25519.GenerateKey(rand.Reader)
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	raw, err := f.CreateSignedExecutable(executableFixture(), code, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.ParseExecutable(raw, "0.0.31")
+	if err != nil || p.SignedBy([]ed25519.PublicKey{other, public}) != 1 || p.SignedBy([]ed25519.PublicKey{other}) != -1 || p.SignedBy(nil) != -1 {
+		t.Fatal("signature not verified against the trusted keys only", err)
+	}
+	unsigned, _ := f.CreateExecutable(executableFixture(), code)
+	if p, _ = f.ParseExecutable(unsigned, "0.0.31"); p.SignedBy([]ed25519.PublicKey{public}) != -1 {
+		t.Fatal("unsigned archive trusted")
+	}
+	// Changing the manifest (and so the code digest) breaks the signature.
+	m := executableFixture()
+	m.Name = "Autre"
+	m.CodeSHA256 = f.Hash(code)
+	manifest, _ := json.Marshal(m)
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, file := range []struct {
+		name string
+		data []byte
+	}{{"extension.json", manifest}, {"module.wasm", code}, {"signature.ed25519", ed25519.Sign(private, []byte("autre"))}} {
+		w, _ := z.Create(file.name)
+		w.Write(file.data)
+	}
+	z.Close()
+	if p, err = f.ParseExecutable(out.Bytes(), "0.0.31"); err != nil || p.SignedBy([]ed25519.PublicKey{public}) != -1 {
+		t.Fatal("signature of other bytes accepted", err)
+	}
+	if _, err = f.CreateSignedExecutable(executableFixture(), code, nil); err == nil {
+		t.Fatal("signed archive created without key")
+	}
+}
+
 func TestLocalExecutableRejectsArchiveAbuse(t *testing.T) {
 	code := []byte{0, 97, 115, 109, 1, 0, 0, 0}
 	m := executableFixture()
@@ -51,6 +93,7 @@ func TestLocalExecutableRejectsArchiveAbuse(t *testing.T) {
 		{"digest", manifest, append(code, 0), ""},
 		{"unknown manifest field", append(manifest[:len(manifest)-1], []byte(`,"execute":"host"}`)...), code, ""},
 		{"oversized code", manifest, make([]byte, f.MaxCode+1), ""},
+		{"empty signature", manifest, code, "signature.ed25519"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var out bytes.Buffer

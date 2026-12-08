@@ -6,12 +6,12 @@ import (
 	a "mosaune/extensionkit/capabilities/acquisition/v1"
 )
 
-func readAcquisitionWire(ctx context.Context, r *cataloguer, connector string) (a.WireFormat, error) {
+func readAcquisitionWire(ctx context.Context, r *cataloguer, q a.TransportQuery) (a.WireFormat, error) {
 	var format a.WireFormat
-	if err := r.call(ctx, "describe-wire", a.TransportQuery{Connector: connector}, &format); err != nil {
+	if err := r.call(ctx, "describe-wire", q, &format); err != nil {
 		return format, errors.New("Mettez à jour le composant de demandes pour prendre en charge les formats du service.")
 	}
-	if err := format.Validate(connector); err != nil {
+	if err := format.ValidateFor(q); err != nil {
 		return format, errors.New("Formats du connecteur incompatibles.")
 	}
 	return format, nil

@@ -201,6 +201,12 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **Signature reconnue exigée** pour tout connecteur autre que ceux de la liste historique (Radarr, Sonarr) : le composant qui le déclare doit être signé par une clé de confiance (la clé officielle seule par défaut). Un composant importé sans signature garde les règles actuelles et ne peut déclarer que les connecteurs historiques.
   - **L’adresse saisie vaut accord réseau** : elle vient de l’administrateur, pas du paquet. L’enregistrer avec sa clé autorise les appels vers elle seule ; redirections toujours refusées, aucune case d’accord supplémentaire.
 
+  Revue GPT (#3) : conception validée ; garder la compatibilité des anciens composants non signés avec Radarr et Sonarr ; prouver qu’un composant non signé ne peut ni ajouter un connecteur ni détourner un nom historique, et qu’un nouveau connecteur signé n’hérite ni de l’adresse ni de la clé d’un autre.
+
+  **Avancement :**
+  - **0.0.134 (4a) :** déclaration `describe-connectors` (`acquisition.plan.v1`), validations du contrat par modèle, noms historiques figés pour tout composant, signature optionnelle des composants exécutables (`signature.ed25519`, clés de confiance des paquets), contrôle à l’import, à la restauration et à l’installation par archive de famille, propriétaire de réglages par connecteur déclaré. Détails et tests dans le [CHANGELOG](../history/CHANGELOG.md).
+  - **Reste (4b) :** connecteur actif par type, routes, formulaires, aperçu et envoi pour un connecteur déclaré ; espace d’identifiants lu dans la déclaration ; signature prise en compte par l’annulation d’archive de famille. **4c :** composant d’exemple signé et faux service local, parcours complet.
+
 ## Décisions du propriétaire (30 novembre 2026)
 
 - **Confiance :** la clé officielle reste la seule clé reconnue par défaut. L’ajout de clés communautaires par l’administrateur sera conçu plus tard. Ajouter un dépôt GitHub ne donne jamais de confiance automatique.

@@ -1,0 +1,4 @@
+{"version":1,"connectors":[
+{"id":"radarr","label":"Radarr","kind":"films","model":"film","identifiers":"tmdb","service":"radarr"},
+{"id":"sonarr","label":"Sonarr","kind":"series","model":"series","identifiers":"tvdb","service":"sonarr"}
+]}

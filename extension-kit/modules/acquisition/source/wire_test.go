@@ -3,12 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	a "mosaune/extensionkit/capabilities/acquisition/v1"
 	"strings"
 	"testing"
 )
 
 func TestWireRoundTripAndGuards(t *testing.T) {
-	f, err := wireFormat("sonarr")
+	f, err := wireFormat(a.TransportQuery{Connector: "sonarr"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestWireRoundTripAndGuards(t *testing.T) {
 
 func TestWireOperations(t *testing.T) {
 	for _, connector := range []string{"radarr", "sonarr"} {
-		f, err := wireFormat(connector)
+		f, err := wireFormat(a.TransportQuery{Connector: connector})
 		if err != nil {
 			t.Fatal(err)
 		}

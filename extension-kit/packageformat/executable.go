@@ -3,6 +3,7 @@ package packageformat
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,25 @@ type Executable struct {
 	Manifest ExecutableManifest `json:"manifest"`
 	Checksum string             `json:"checksum"`
 	Code     []byte             `json:"-"`
+	// Optional publisher signature over the manifest bytes (core 0.0.134).
+	// Parsing never trusts it: only SignedBy, with the host's keys, does.
+	manifest  []byte
+	signature []byte
+}
+
+// SignedBy returns the index of the trusted key that signed this archive's
+// manifest, or -1. The manifest binds the code by its digest. No key, an
+// empty list or an unsigned archive trusts nothing.
+func (p Executable) SignedBy(keys []ed25519.PublicKey) int {
+	if len(p.signature) != ed25519.SignatureSize || len(p.manifest) == 0 {
+		return -1
+	}
+	for i, key := range keys {
+		if len(key) == ed25519.PublicKeySize && ed25519.Verify(key, p.manifest, p.signature) {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m ExecutableManifest) Validate(core string) error {
@@ -73,7 +93,7 @@ func ParseExecutable(raw []byte, core string) (Executable, error) {
 		return p, fail
 	}
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
-	if err != nil || len(z.File) != 2 {
+	if err != nil || len(z.File) < 2 || len(z.File) > 3 {
 		return p, fail
 	}
 	files := map[string][]byte{}
@@ -84,6 +104,8 @@ func ParseExecutable(raw []byte, core string) (Executable, error) {
 			limit = 64 << 10
 		case "module.wasm":
 			limit = MaxCode
+		case "signature.ed25519":
+			limit = ed25519.SignatureSize
 		default:
 			return p, fail
 		}
@@ -101,9 +123,13 @@ func ParseExecutable(raw []byte, core string) (Executable, error) {
 		}
 		files[f.Name] = b
 	}
+	if files["extension.json"] == nil || files["module.wasm"] == nil || len(z.File) == 3 && len(files["signature.ed25519"]) != ed25519.SignatureSize {
+		return p, fail
+	}
 	if protocol.DecodeOne(files["extension.json"], &p.Manifest) != nil {
 		return p, fail
 	}
+	p.manifest, p.signature = files["extension.json"], files["signature.ed25519"]
 	if err = p.Manifest.Validate(core); err != nil {
 		return p, err
 	}
@@ -116,6 +142,18 @@ func ParseExecutable(raw []byte, core string) (Executable, error) {
 }
 
 func CreateExecutable(m ExecutableManifest, code []byte) ([]byte, error) {
+	return createExecutable(m, code, nil)
+}
+
+// CreateSignedExecutable adds a publisher signature over the manifest.
+func CreateSignedExecutable(m ExecutableManifest, code []byte, key ed25519.PrivateKey) ([]byte, error) {
+	if len(key) != ed25519.PrivateKeySize {
+		return nil, errors.New("invalid key")
+	}
+	return createExecutable(m, code, key)
+}
+
+func createExecutable(m ExecutableManifest, code []byte, key ed25519.PrivateKey) ([]byte, error) {
 	m.CodeSHA256 = Hash(code)
 	if err := m.Validate(m.MinCore); err != nil {
 		return nil, err
@@ -127,12 +165,19 @@ func CreateExecutable(m ExecutableManifest, code []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out bytes.Buffer
-	z := zip.NewWriter(&out)
-	for _, f := range []struct {
+	files := []struct {
 		name string
 		data []byte
-	}{{"extension.json", manifest}, {"module.wasm", code}} {
+	}{{"extension.json", manifest}, {"module.wasm", code}}
+	if key != nil {
+		files = append(files, struct {
+			name string
+			data []byte
+		}{"signature.ed25519", ed25519.Sign(key, manifest)})
+	}
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, f := range files {
 		w, e := z.Create(f.name)
 		if e != nil {
 			return nil, e

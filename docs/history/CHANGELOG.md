@@ -1,3 +1,18 @@
+## 0.0.134 — connecteurs déclarés par le composant de demandes (E3 lot 4a)
+
+Refs #3. Décisions du propriétaire du 8 décembre 2026 (conception validée dans #3).
+- **Déclaration.** Le composant de demandes déclare ses connecteurs (`describe-connectors`, `acquisition.plan.v1`, cœur 0.0.134) : identifiant, libellé, type servi, modèle de comportement (`film` ou `series`), espace d’identifiants et nom du service. Le composant fourni (0.11.0) déclare Radarr et Sonarr à l’identique.
+- **Contrat par modèle.** Requêtes, programme d’envoi, transport, formats JSON, suivi et observations sont vérifiés d’après le modèle, plus d’après les noms `radarr`/`sonarr`. Un connecteur déclaré transmet son modèle ; un connecteur historique jamais, si bien qu’une requête ne peut pas lui en donner un autre.
+- **Noms historiques protégés.** Radarr et Sonarr gardent exactement leur déclaration pour tout composant, signé ou non : aucun composant ne peut reprendre ces noms pour un autre service ou un autre type.
+- **Signature.** Un composant peut porter une signature de son éditeur (`signature.ed25519` sur le manifeste, qui lie le code par son empreinte). Seul un composant signé par une clé reconnue (la clé officielle par défaut) peut déclarer un connecteur hors de la liste historique ; à défaut, l’import est refusé sans rien modifier. Contrôlé à l’import, à la restauration et à l’installation par archive de famille.
+- **Compatibilité.** Un composant écrit pour un cœur antérieur ne déclare rien et garde Radarr et Sonarr, signé ou non. Un composant pour 0.0.134 doit déclarer ses connecteurs.
+- **Réglages.** Chaque connecteur a son propre propriétaire de réglages (`mosaune.acquisition.<identifiant>`), hors de l’API générique des modules ; un nouveau connecteur ne reprend jamais l’adresse ou la clé d’un autre.
+- **Limites (lot 4b).** Écrans, routes, aperçu et envoi servent encore Radarr et Sonarr seuls ; le choix du connecteur actif par type, les formulaires et l’adresse comme accord réseau restent à faire. La restauration par annulation d’archive de famille vérifie encore le composant comme non signé.
+- **Tests.**
+  - Contrat : déclarations (noms historiques figés, bornes, doublons), modèle par requête, vérification par modèle du transport, des formats, du suivi et des observations. Format : signature vérifiée avec les seules clés de confiance, octets modifiés refusés.
+  - Serveur (`acquisition_connectors_test.go`) : ancien composant non signé accepté avec Radarr et Sonarr ; composant non signé ou signé par une clé inconnue qui ajoute un connecteur refusé, registre inchangé ; reprise du nom Radarr pour un autre service refusée, signé ou non ; composant signé ajoutant un connecteur accepté, sans adresse ni clé héritée, réglages de Radarr intacts.
+  - Contre-épreuve : sans le contrôle de signature, ou avec un contrôle des noms historiques limité à l’identifiant, le test correspondant échoue.
+
 ## 0.0.133 — tests de composants rendus (#21, #22)
 
 Refs #21, #22, #3. Aucun changement de comportement de l’application.

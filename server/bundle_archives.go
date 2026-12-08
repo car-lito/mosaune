@@ -364,7 +364,7 @@ func (c *catalog) processBundleArchive(ctx context.Context, p bundleArchive, exp
 	// Bounded WASI validation, never run while previewing or parsing an archive.
 	for _, step := range plan.Steps {
 		if step.Slot != "screen" && (step.Operation == "install" || step.Operation == "update") {
-			if e = validateExtractionCode(ctx, p.Modules[step.Slot]); e != nil {
+			if e = validateComponentCode(ctx, p.Modules[step.Slot], c.componentSigned(p.Modules[step.Slot])); e != nil {
 				return plan, e
 			}
 		}

@@ -14,12 +14,12 @@ import (
 	"time"
 )
 
-func readAcquisitionTransport(ctx context.Context, r *cataloguer, connector string) (a.Transport, error) {
+func readAcquisitionTransport(ctx context.Context, r *cataloguer, q a.TransportQuery) (a.Transport, error) {
 	var p a.Transport
-	if err := r.call(ctx, "describe-transport", a.TransportQuery{Connector: connector}, &p); err != nil {
+	if err := r.call(ctx, "describe-transport", q, &p); err != nil {
 		return p, errors.New("Le composant de demandes doit être mis à jour pour fournir ses opérations réseau.")
 	}
-	if err := p.Validate(connector); err != nil {
+	if err := p.ValidateFor(q); err != nil {
 		return p, errors.New("Opérations réseau du composant de demandes incompatibles.")
 	}
 	return p, nil
@@ -39,10 +39,10 @@ func (client arrClient) transportProfile(ctx context.Context) (a.Transport, erro
 		return a.Transport{}, err
 	}
 	defer r.engine.Close()
-	p, err := readAcquisitionTransport(ctx, r, client.config.ID)
+	p, err := readAcquisitionTransport(ctx, r, a.TransportQuery{Connector: client.config.ID})
 	var format a.WireFormat
 	if err == nil {
-		format, err = readAcquisitionWire(ctx, r, client.config.ID)
+		format, err = readAcquisitionWire(ctx, r, a.TransportQuery{Connector: client.config.ID})
 	}
 	if err == nil {
 		if s.transports == nil {

@@ -17,7 +17,7 @@ func workflow(q a.Query) (a.Workflow, error) {
 		fields["qualityProfileId"] = a.Reference("destination.profile")
 		fields["rootFolderPath"] = a.Reference("destination.root")
 		write.Drop = []string{"path"}
-		if q.Connector == "radarr" {
+		if a.ConnectorModel(q.Connector, q.Model) == a.ModelFilm {
 			fields["minimumAvailability"] = a.Constant(p.MinimumAvailability)
 			fields["addOptions"] = a.Constant(map[string]any{"searchForMovie": p.SearchOnAdd})
 		} else {
@@ -28,7 +28,7 @@ func workflow(q a.Query) (a.Workflow, error) {
 			fields["addOptions"] = a.Constant(map[string]any{"monitor": "skip", "searchForMissingEpisodes": p.SearchOnAdd})
 		}
 	}
-	if q.Connector == "sonarr" {
+	if a.ConnectorModel(q.Connector, q.Model) == a.ModelSeries {
 		write.Seasons = true
 		if p.MonitorNewItems != "" {
 			fields["monitorNewItems"] = a.Constant(p.MonitorNewItems)

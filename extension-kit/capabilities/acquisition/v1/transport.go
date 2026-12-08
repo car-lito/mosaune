@@ -9,6 +9,8 @@ import (
 
 type TransportQuery struct {
 	Connector string `json:"connector"`
+	// Model is sent only for a declared, non-historical connector (0.0.134).
+	Model string `json:"model,omitempty"`
 }
 type Route struct {
 	Method string            `json:"method"`
@@ -23,9 +25,9 @@ type Transport struct {
 	Routes         map[string]Route `json:"routes"`
 }
 
-func operations(connector string) map[string]string {
+func operations(model string) map[string]string {
 	r := map[string]string{"status": "GET", "profiles": "GET", "roots": "GET", "find": "GET", "lookup": "GET", "queue": "GET", "create": "POST", "update": "PUT", "search": "POST"}
-	if connector == "sonarr" {
+	if model == ModelSeries {
 		r["episodes"], r["episodefiles"], r["monitor"] = "GET", "GET", "PUT"
 	}
 	return r
@@ -55,12 +57,17 @@ func safePath(s string) bool {
 	}
 	return true
 }
+// Validate checks a historical connector; ValidateFor any declared one.
 func (p Transport) Validate(connector string) error {
+	return p.ValidateFor(TransportQuery{Connector: connector})
+}
+func (p Transport) ValidateFor(q TransportQuery) error {
 	bad := errors.New("invalid acquisition transport")
-	if connector != "radarr" && connector != "sonarr" || p.Version != 1 || !safePath(p.Prefix) || p.TimeoutSeconds < 1 || p.TimeoutSeconds > 12 || p.MaxBytes < 1 || p.MaxBytes > 8<<20 {
+	model := ConnectorModel(q.Connector, q.Model)
+	if model == "" || p.Version != 1 || !safePath(p.Prefix) || p.TimeoutSeconds < 1 || p.TimeoutSeconds > 12 || p.MaxBytes < 1 || p.MaxBytes > 8<<20 {
 		return bad
 	}
-	ops := operations(connector)
+	ops := operations(model)
 	if len(p.Routes) != len(ops) {
 		return bad
 	}
@@ -108,7 +115,10 @@ func (p Transport) Validate(connector string) error {
 
 // Resolve accepts semantic operation names and numeric identifiers only.
 func (p Transport) Resolve(connector, operation string, id, page int) (method, relative string, err error) {
-	if err = p.Validate(connector); err != nil {
+	return p.ResolveFor(TransportQuery{Connector: connector}, operation, id, page)
+}
+func (p Transport) ResolveFor(q TransportQuery, operation string, id, page int) (method, relative string, err error) {
+	if err = p.ValidateFor(q); err != nil {
 		return
 	}
 	r, ok := p.Routes[operation]

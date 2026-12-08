@@ -16,13 +16,18 @@ type Query struct {
 	Season     int    `json:"season"`
 	Seasons    []int  `json:"seasons"`
 	SeriesType string `json:"seriesType"`
+	// Model is sent only for a declared, non-historical connector (0.0.134).
+	Model string `json:"model,omitempty"`
 }
 
+func (q Query) model() string { return ConnectorModel(q.Connector, q.Model) }
+
 func (q Query) Validate() error {
-	if (q.Connector != "radarr" && q.Connector != "sonarr") || q.RemoteID < 0 || q.Season < -1 || q.Season > 1000 || len(q.Seasons) > 1001 || len(q.SeriesType) > 64 {
+	model := q.model()
+	if model == "" || q.RemoteID < 0 || q.Season < -1 || q.Season > 1000 || len(q.Seasons) > 1001 || len(q.SeriesType) > 64 {
 		return errors.New("invalid acquisition query")
 	}
-	if q.Connector == "radarr" && (q.Season != -1 || len(q.Seasons) != 0) {
+	if model == ModelFilm && (q.Season != -1 || len(q.Seasons) != 0) {
 		return errors.New("invalid film scope")
 	}
 	seen := map[int]bool{}
@@ -64,7 +69,7 @@ func (p Plan) Validate(q Query) error {
 	if q.RemoteID == 0 && (p.Search != "" || p.MonitorEpisodes) {
 		return bad
 	}
-	if q.Connector == "radarr" {
+	if q.model() == ModelFilm {
 		if len(p.Seasons) != 0 || p.ResetSeasons || p.MonitorEpisodes || p.MonitorNewItems != "" || p.SeriesType != "" || p.SeasonFolder || (p.Search != "" && p.Search != "movie") {
 			return bad
 		}

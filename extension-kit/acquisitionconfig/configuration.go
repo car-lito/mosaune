@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	acquisition "mosaune/extensionkit/capabilities/acquisition/v1"
 	"mosaune/extensionkit/configuration"
 	"net/url"
 	"strconv"
@@ -60,8 +61,12 @@ func ConnectorFor(kind string) (string, bool) {
 	return "", false
 }
 
+// ConfigurationOwner names the settings owner of a historical or declared
+// connector. Each connector has its own owner: a declared connector never
+// reads the address or key of another one (E3 lot 4a). The routes, not this
+// store, check that a declared connector belongs to the active component.
 func ConfigurationOwner(id string) (string, error) {
-	if ConnectorKind(id) == "" {
+	if ConnectorKind(id) == "" && !acquisition.ValidConnectorID(id) {
 		return "", errors.New("Connecteur inconnu.")
 	}
 	return "mosaune.acquisition." + id, nil

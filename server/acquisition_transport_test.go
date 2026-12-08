@@ -184,7 +184,7 @@ func TestAcquisitionTransportDeclaredOperations(t *testing.T) {
 	}
 	defer reader.engine.Close()
 	for _, connector := range []string{"radarr", "sonarr"} {
-		p, err := readAcquisitionTransport(ctx, reader, connector)
+		p, err := readAcquisitionTransport(ctx, reader, a.TransportQuery{Connector: connector})
 		if err != nil {
 			t.Fatal(err)
 		}

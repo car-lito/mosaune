@@ -27,7 +27,7 @@ func plan(q a.Query) (a.Plan, error) {
 		p.Write = "create"
 		p.SearchOnAdd = search
 	}
-	if q.Connector == "radarr" {
+	if a.ConnectorModel(q.Connector, q.Model) == a.ModelFilm {
 		if fresh {
 			p.MinimumAvailability = "released"
 		} else if q.HasFile {
@@ -132,7 +132,7 @@ func main() {
 			if protocol.DecodeOne(r.Payload, &q) != nil {
 				return fail()
 			}
-			format, err := wireFormat(q.Connector)
+			format, err := wireFormat(q)
 			if err != nil {
 				return fail()
 			}
@@ -154,11 +154,22 @@ func main() {
 			if protocol.DecodeOne(r.Payload, &q) != nil {
 				return fail()
 			}
-			p, err := transport(q.Connector)
+			p, err := transport(q)
 			if err != nil {
 				return fail()
 			}
 			return p, nil
+		}
+		if r.Operation == "describe-connectors" {
+			var empty struct{}
+			if protocol.DecodeOne(r.Payload, &empty) != nil {
+				return fail()
+			}
+			list, err := connectors()
+			if err != nil {
+				return fail()
+			}
+			return list, nil
 		}
 		if r.Operation == "describe" || r.Operation == "tracking-info" || r.Operation == "workflow-info" {
 			var empty struct{}

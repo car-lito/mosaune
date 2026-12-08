@@ -37,6 +37,8 @@ type Tracking struct {
 	Episodes  []Episode   `json:"episodes"`
 	Queue     []QueueItem `json:"queue"`
 	Local     int         `json:"local"`
+	// Model is sent only for a declared, non-historical connector (0.0.134).
+	Model string `json:"model,omitempty"`
 }
 
 // Counts is evidence validation, not a download-state policy. The host retains
@@ -45,7 +47,7 @@ func (q Tracking) Counts() (total, imported int) {
 	if q.RemoteID == 0 {
 		return
 	}
-	if q.Connector == "radarr" {
+	if ConnectorModel(q.Connector, q.Model) == ModelFilm {
 		total = 1
 		if q.HasFile {
 			imported = 1
@@ -65,10 +67,11 @@ func (q Tracking) Counts() (total, imported int) {
 }
 func (q Tracking) Validate() error {
 	bad := errors.New("invalid tracking observations")
-	if !slices.Contains([]string{"radarr", "sonarr"}, q.Connector) || q.RemoteID < 0 || q.Season < -1 || q.Season > 1000 || len(q.Episodes) > 5000 || len(q.Queue) > 2000 || len(q.Seasons) > 1001 {
+	model := ConnectorModel(q.Connector, q.Model)
+	if model == "" || q.RemoteID < 0 || q.Season < -1 || q.Season > 1000 || len(q.Episodes) > 5000 || len(q.Queue) > 2000 || len(q.Seasons) > 1001 {
 		return bad
 	}
-	if q.Connector == "radarr" && (q.Season != -1 || len(q.Episodes) != 0 || len(q.Seasons) != 0) {
+	if model == ModelFilm && (q.Season != -1 || len(q.Episodes) != 0 || len(q.Seasons) != 0) {
 		return bad
 	}
 	if q.RemoteID == 0 && (q.HasFile || len(q.Episodes) != 0 || len(q.Queue) != 0 || len(q.Seasons) != 0) {

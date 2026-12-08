@@ -106,3 +106,14 @@ Acquisition 0.10.0 expose `local-availability`. AvailabilityQuery contient scope
 AvailabilityResult v1 contient film et episodes. Un composant peut différer la disponibilité ou retourner un sous-ensemble, mais ne peut inventer une identité, compter un doublon ou dépasser la saison demandée. Le validateur vérifie chaque résultat contre les preuves. `Eligible` fusionne les plages puis les intersecte avec les imports : pas d’expansion 0..100000 par fichier, limites 5000 fichiers/imports. Le composant officiel utilise availability.json, mode verified/deferred.
 
 Le protocole est exigé à l’import minCore>=0.0.69 et sondé avant les lectures réseau du suivi, puis validé à chaque calcul réel. La session reste annulable et liée au programme sélectionné. L’installation, la désactivation et la migration49 conservent les choix explicites. L’hôte garde le scan physique et les contrôles d’accès ; les connecteurs restent limités aux objets canoniques films/séries de cette version.
+
+## Connecteurs déclarés (cœur 0.0.134)
+
+Acquisition 0.11.0 expose `describe-connectors` (entrée vide) et renvoie `Connectors` v1 : de 1 à 8 déclarations `{id, label, kind, model, identifiers, service}`. `model` vaut `film` (type `films`) ou `series` (type `series`) : ce sont les deux comportements que le contrat sait vérifier. Les identifiants suivent `^[a-z][a-z0-9-]{1,31}$`, `plan` est réservé.
+
+- **Noms historiques figés.** `radarr` et `sonarr` doivent être déclarés exactement comme `Historical()` ; aucun composant ne peut leur donner un autre service, type, libellé ou espace d’identifiants.
+- **Vérification par modèle.** `ConnectorModel(connector, model)` donne le modèle d’une requête. Pour un connecteur déclaré, l’hôte ajoute `model` aux requêtes (`Query`, `TransportQuery`, `ObservationQuery`, `Tracking`) ; pour Radarr et Sonarr, jamais : un modèle envoyé avec un nom historique rend la requête invalide. Les fonctions `ValidateFor`, `ResolveFor` et `ConvertFor` prennent la requête complète ; `Validate`, `Resolve` et `Convert` restent pour les noms historiques.
+- **Confiance.** Un composant non signé, ou signé par une clé inconnue, ne peut déclarer que Radarr et Sonarr. Un connecteur hors de cette liste exige une archive portant `signature.ed25519` (signature du manifeste par une clé de confiance de l’hôte, la clé officielle par défaut).
+- **Compatibilité.** Un composant dont `minCore` est antérieur à 0.0.134 n’est pas interrogé et garde Radarr et Sonarr. À partir de 0.0.134, la déclaration est exigée et l’hôte la valide lui-même ; il ne compte pas sur le contrôle du composant.
+
+L’hôte garde l’adresse saisie, la clé, l’en-tête d’authentification, les délais, les tailles et le refus des redirections. Les routes, formulaires, aperçu et envoi d’un connecteur déclaré viennent avec le lot 4b ; jusque-là, l’hôte ne sert que Radarr et Sonarr.

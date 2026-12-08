@@ -20,9 +20,9 @@ type acquisitionSettingsView struct {
 	FormError    string      `json:"formError,omitempty"`
 }
 
-func readAcquisitionSettings(ctx context.Context, r *cataloguer, id string) (a.Settings, error) {
+func readAcquisitionSettings(ctx context.Context, r *cataloguer, q a.TransportQuery) (a.Settings, error) {
 	var form a.Settings
-	if err := r.call(ctx, "describe-settings", a.TransportQuery{Connector: id}, &form); err != nil {
+	if err := r.call(ctx, "describe-settings", q, &form); err != nil {
 		return form, errors.New("Mettez à jour le composant de demandes pour configurer ce connecteur.")
 	}
 	if err := form.Validate(); err != nil {
@@ -43,7 +43,7 @@ func (client arrClient) settingsForm(ctx context.Context) (a.Settings, string, e
 		return a.Settings{}, "", err
 	}
 	defer r.engine.Close()
-	form, err := readAcquisitionSettings(ctx, r, client.config.ID)
+	form, err := readAcquisitionSettings(ctx, r, a.TransportQuery{Connector: client.config.ID})
 	if err != nil {
 		return form, "", err
 	}
