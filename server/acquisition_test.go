@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	policy "mosaune/extensionkit/capabilities/acquisition/v1"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -111,6 +112,18 @@ func (f *fakeArr) handler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(output)
 }
+
+// historicalConnector is the declaration of Radarr or Sonarr, for fixtures.
+func historicalConnector(id string) policy.ConnectorDeclaration {
+	for _, d := range policy.Historical() {
+		if d.ID == id {
+			return d
+		}
+	}
+	return policy.ConnectorDeclaration{}
+}
+func historicalKind(id string) string { return historicalConnector(id).Kind }
+
 func setupAcquisition(t *testing.T, kind string) (*catalog, http.Handler, string, arrConfig, string, *fakeArr) {
 	t.Helper()
 	c, _ := testCatalog(t)
@@ -284,7 +297,7 @@ func TestAcquisitionSeasonScopeAndAvailability(t *testing.T) {
 		t.Fatal(v, err)
 	}
 	// A file only counts after it is readable and identified in the mapped library.
-	l, _ := c.requestLibrary(ctx, cfg)
+	l, _ := c.requestLibrary(ctx, cfg, historicalKind(cfg.ID))
 	putFile(t, l.Path, "Test.S01E01.mkv", "video fixture")
 	_, err := c.scan(ctx, l, false)
 	if err != nil {
@@ -416,7 +429,7 @@ func TestAcquisitionArrivalScanAndOfflineRecovery(t *testing.T) {
 		t.Fatal(r.Code)
 	}
 	ctx := testContext(context.Background())
-	l, _ := c.requestLibrary(ctx, cfg)
+	l, _ := c.requestLibrary(ctx, cfg, historicalKind(cfg.ID))
 	putFile(t, l.Path, "Test.2020.mkv", "new arrival")
 	f.object["hasFile"] = true
 	c.syncRequests(ctx, videoKind, true)

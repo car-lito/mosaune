@@ -2,28 +2,21 @@ package acquisitionconfig
 
 import "testing"
 
-func TestConnectorsDeclareTheirMediaKind(t *testing.T) {
-	list := Connectors()
-	if len(list) != 2 || ConnectorKind("radarr") != "films" || ConnectorKind("sonarr") != "series" || ConnectorKind("other") != "" {
-		t.Fatal(list)
-	}
-	for _, c := range list {
-		if id, ok := ConnectorFor(c.Kind); !ok || id != c.ID {
-			t.Fatal(c, id)
+func TestConnectorOwners(t *testing.T) {
+	for _, id := range []string{"radarr", "sonarr", "exempl"} {
+		if owner, err := ConfigurationOwner(id); err != nil || owner != "mosaune.acquisition."+id {
+			t.Fatal(id, owner, err)
 		}
 	}
-	if _, ok := ConnectorFor("music"); ok {
-		t.Fatal("music has no acquisition connector")
-	}
-	// The returned list is a copy: changing it does not approve a connector.
-	list[0].ID = "other"
-	if ConnectorKind("other") != "" || Connectors()[0].ID != "radarr" {
-		t.Fatal("approved list changed by a caller")
+	for _, id := range []string{"", "plan", "Radarr", "a", "x.y", "../radarr"} {
+		if _, err := ConfigurationOwner(id); err == nil {
+			t.Fatal("invalid connector owner accepted:", id)
+		}
 	}
 }
 
 func TestReservedOwnerFollowsConnectorList(t *testing.T) {
-	for _, owner := range []string{"mosaune.acquisition.radarr", "mosaune.acquisition.sonarr"} {
+	for _, owner := range []string{"mosaune.acquisition.radarr", "mosaune.acquisition.sonarr", "mosaune.acquisition.exempl"} {
 		if !ReservedOwner(owner) {
 			t.Fatal("connector settings exposed", owner)
 		}

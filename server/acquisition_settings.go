@@ -13,8 +13,9 @@ import (
 type acquisitionSettingsView struct {
 	arrConfig
 	// Kind is the media kind the connector serves, so the form never infers it
-	// from a connector name.
+	// from a connector name. Label comes from the component's declaration.
 	Kind         string      `json:"kind"`
+	Label        string      `json:"label"`
 	Form         *a.Settings `json:"form,omitempty"`
 	FormRevision string      `json:"formRevision,omitempty"`
 	FormError    string      `json:"formError,omitempty"`
@@ -38,27 +39,34 @@ func (client arrClient) settingsForm(ctx context.Context) (a.Settings, string, e
 	if !ok || s.owner != client.config.owner {
 		return a.Settings{}, "", errors.New("Session de demandes absente.")
 	}
+	q, err := client.transportQuery(ctx)
+	if err != nil {
+		return a.Settings{}, "", err
+	}
 	r, err := loadFactProjector(ctx, s.descriptor, s.code, a.Capability)
 	if err != nil {
 		return a.Settings{}, "", err
 	}
 	defer r.engine.Close()
-	form, err := readAcquisitionSettings(ctx, r, a.TransportQuery{Connector: client.config.ID})
+	form, err := readAcquisitionSettings(ctx, r, q)
 	if err != nil {
 		return form, "", err
 	}
 	return form, acquisitionFormRevision(ctx, client.config.ID, form, client.config.revision), nil
 }
-func (c *catalog) acquisitionSettings(ctx context.Context, cfg arrConfig) acquisitionSettingsView {
+
+// acquisitionSettings shows a connector declared by the active component (d);
+// the form comes from that component, in the caller's session if any.
+func (c *catalog) acquisitionSettings(ctx context.Context, d a.ConnectorDeclaration) acquisitionSettingsView {
+	view := acquisitionSettingsView{arrConfig: arrConfig{ID: d.ID}, Kind: d.Kind, Label: d.Label}
 	// Bind displayed values and their stamp to the same stored snapshot.
-	current, err := c.arrConfig(ctx, cfg.ID)
+	cfg, err := c.arrConfig(ctx, d.ID)
 	if err != nil {
-		cfg.Key = ""
-		return acquisitionSettingsView{arrConfig: cfg, Kind: arrKind(cfg.ID), FormError: "Réglages indisponibles."}
+		view.FormError = "Réglages indisponibles."
+		return view
 	}
-	cfg = current
 	cfg.Key = ""
-	view := acquisitionSettingsView{arrConfig: cfg, Kind: arrKind(cfg.ID)}
+	view.arrConfig = cfg
 	client := arrClient{cfg}
 	ctx, done, err := client.openSession(ctx)
 	defer done()

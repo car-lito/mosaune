@@ -11,6 +11,8 @@ import (
 	"sync"
 )
 
+var errAcquisitionUnavailable = errors.New("Le composant de demandes est désactivé ou absent. Activez-le dans les composants de Films ou Séries.")
+
 type acquisitionSessionKey struct{}
 type acquisitionSession struct {
 	owner       *catalog
@@ -20,6 +22,8 @@ type acquisitionSession struct {
 	transportMu sync.Mutex
 	transports  map[string]a.Transport
 	formats     map[string]a.WireFormat
+	// connectors declared by the component this session runs (E3 lot 4b).
+	connectors []a.ConnectorDeclaration
 }
 
 func acquisitionImport(p packageformat.Executable) (string, error) {
@@ -47,9 +51,14 @@ func (client arrClient) openSession(ctx context.Context) (context.Context, func(
 		ctx, done, descriptor, code, err = client.config.owner.beginRecognition(ctx, "acquisition")
 	}
 	if err != nil {
-		return ctx, func() {}, errors.New("Le composant de demandes est désactivé ou absent. Activez-le dans les composants de Films ou Séries.")
+		return ctx, func() {}, errAcquisitionUnavailable
 	}
-	session := &acquisitionSession{owner: client.config.owner, descriptor: descriptor, code: code, checksum: descriptor.ID + ":" + recognitionHash(code)}
+	connectors, err := client.config.owner.activeAcquisitionConnectors(ctx, descriptor, code)
+	if err != nil {
+		done()
+		return ctx, func() {}, err
+	}
+	session := &acquisitionSession{owner: client.config.owner, descriptor: descriptor, code: code, checksum: descriptor.ID + ":" + recognitionHash(code), connectors: connectors}
 	return context.WithValue(ctx, acquisitionSessionKey{}, session), done, nil
 }
 
@@ -62,8 +71,12 @@ func (client arrClient) submissionWorkflow(ctx context.Context, obj arrObject, s
 	if client.config.planChecksum != "" && client.config.planChecksum != session.checksum {
 		return plan, errors.New("Le composant de demandes a changé. Vérifiez de nouveau la demande.")
 	}
-	query := a.Query{Connector: client.config.ID, RemoteID: number(obj["id"]), HasFile: truth(obj["hasFile"]), Season: season, SeriesType: word(obj["seriesType"])}
-	if arrKind(query.Connector) == "series" {
+	d, err := client.declaration(ctx)
+	if err != nil {
+		return plan, err
+	}
+	query := a.Query{Connector: d.ID, Model: connectorQuery(d).Model, RemoteID: number(obj["id"]), HasFile: truth(obj["hasFile"]), Season: season, SeriesType: word(obj["seriesType"])}
+	if d.Kind == "series" {
 		query.Seasons = selectedSeasons(obj, -1)
 	}
 	if err := query.Validate(); err != nil {

@@ -205,7 +205,9 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
 
   **Avancement :**
   - **0.0.134 (4a) :** déclaration `describe-connectors` (`acquisition.plan.v1`), validations du contrat par modèle, noms historiques figés pour tout composant, signature optionnelle des composants exécutables (`signature.ed25519`, clés de confiance des paquets), contrôle à l’import, à la restauration et à l’installation par archive de famille, propriétaire de réglages par connecteur déclaré. Détails et tests dans le [CHANGELOG](../history/CHANGELOG.md).
-  - **Reste (4b) :** connecteur actif par type, routes, formulaires, aperçu et envoi pour un connecteur déclaré ; espace d’identifiants lu dans la déclaration ; signature prise en compte par l’annulation d’archive de famille. **4c :** composant d’exemple signé et faux service local, parcours complet.
+  - Revue GPT de 4a (#3) : passer à 4b ; brancher écrans et routes sur les connecteurs déclarés par le composant actif, garder le choix explicite de l’administrateur avec au plus un connecteur actif par type, vérifier qu’un identifiant absent de la déclaration active ne permet ni de lire ni de modifier les réglages.
+  - **0.0.135 (4b) :** déclaration lue à chaque session, signature revérifiée depuis l’archive installée ; liste de l’hôte retirée d’`acquisitionconfig` ; routes limitées aux connecteurs déclarés (404 sinon) ; connecteur d’un type = le seul déclaré activé par l’administrateur, seconde activation refusée, aucun remplacement implicite ; espace d’identifiants, nom de service et libellé lus dans la déclaration ; aperçu nommant un connecteur déclaré ; retrait effaçant aussi les réglages des connecteurs déclarés ; signature vérifiée par l’annulation d’archive de famille.
+  - **Reste (4c) :** composant d’exemple signé, construit séparément, et faux service local : parcours complet sans modifier `acquisitionconfig` ni nommer ce connecteur dans le serveur.
 
 ## Décisions du propriétaire (30 novembre 2026)
 

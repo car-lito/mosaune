@@ -159,7 +159,7 @@ func finishMediaBootstrap(ctx context.Context, db *sql.DB) error {
 			if len(plan.Blockers) > 0 {
 				return fmt.Errorf("Installation initiale de %s impossible : %s", kind, plan.Blockers[0])
 			}
-			if err = applyMediaBundlePlanTx(ctx, tx, plan, "prepare", revision); err != nil {
+			if err = applyMediaBundlePlanTx(ctx, tx, plan, "prepare", revision, nil); err != nil {
 				return err
 			}
 		}

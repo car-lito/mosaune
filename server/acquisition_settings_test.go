@@ -15,7 +15,7 @@ import (
 func (c *catalog) acquisitionTestInput(t *testing.T, cfg arrConfig) any {
 	t.Helper()
 	cfg.owner = c
-	view := c.acquisitionSettings(context.Background(), cfg)
+	view := c.acquisitionSettings(context.Background(), a.ConnectorDeclaration{ID: cfg.ID})
 	if view.Form == nil {
 		t.Fatal(view.FormError)
 	}
@@ -48,7 +48,7 @@ func TestAcquisitionSettingsReplacement(t *testing.T) {
 	}
 	installRecognitionExample(t, c, raw, pack)
 	cfg := arrConfig{ID: "radarr", Key: "never-in-form", owner: c}
-	before := c.acquisitionSettings(ctx, cfg)
+	before := c.acquisitionSettings(ctx, historicalConnector(cfg.ID))
 	for _, op := range []string{"enable", "select"} {
 		s, _ := (registry.SQLStore{DB: c.db}).Load(ctx)
 		if err = c.changeRecognition(ctx, desc.ID, op, s.Revision); err != nil {
@@ -62,7 +62,7 @@ func TestAcquisitionSettingsReplacement(t *testing.T) {
 	}
 	defer c.close()
 	cfg.owner = c
-	after := c.acquisitionSettings(ctx, cfg)
+	after := c.acquisitionSettings(ctx, historicalConnector(cfg.ID))
 	encoded, _ := json.Marshal(after)
 	if after.Form == nil || after.FormRevision == before.FormRevision || !bytes.Contains(encoded, []byte("Profil maison!!")) || bytes.Contains(encoded, []byte(cfg.Key)) {
 		t.Fatal("form replacement not applied or secret exposed", after.FormError)
@@ -81,7 +81,7 @@ func TestAcquisitionSettingsReplacement(t *testing.T) {
 	if err = c.changeRecognition(ctx, desc.ID, "disable", s.Revision); err != nil {
 		t.Fatal(err)
 	}
-	disabled := c.acquisitionSettings(ctx, cfg)
+	disabled := c.acquisitionSettings(ctx, historicalConnector(cfg.ID))
 	if disabled.Form != nil || disabled.FormError == "" {
 		t.Fatal("native form fallback")
 	}
@@ -109,7 +109,7 @@ func TestAcquisitionSettingsAPI(t *testing.T) {
 	// Each connector announces the media kind it serves; the form does not
 	// infer it from the connector name.
 	for _, v := range views {
-		if v.Kind == "" || v.Kind != arrKind(v.ID) {
+		if v.Kind == "" || v.Kind != historicalKind(v.ID) {
 			t.Fatal("connector kind missing", v.ID, v.Kind)
 		}
 	}
@@ -128,6 +128,7 @@ func TestAcquisitionSettingsAPI(t *testing.T) {
 			t.Fatal("display-only fields accepted", r.Code)
 		}
 		delete(sent, "kind")
+		delete(sent, "label")
 		delete(sent, "form")
 		delete(sent, "formError")
 		sent["key"] = cfg.Key
@@ -172,6 +173,16 @@ func TestAcquisitionSettingsAPI(t *testing.T) {
 	r = call(t, h, "POST", "/api/v1/acquisition/test", token, input)
 	if r.Code != 400 {
 		t.Fatal("disabled form accepted", r.Code)
+	}
+	// Without an active component no connector is declared: its settings can
+	// be neither read nor changed, pause included, until it is enabled again.
+	r = call(t, h, "POST", "/api/v1/acquisition/radarr/pause", token, map[string]any{})
+	if r.Code != 409 {
+		t.Fatal("pause without an active component", r.Code)
+	}
+	s, _ = (registry.SQLStore{DB: c.db}).Load(context.Background())
+	if err = c.changeRecognition(context.Background(), "acquisition", "enable", s.Revision); err != nil {
+		t.Fatal(err)
 	}
 	r = call(t, h, "POST", "/api/v1/acquisition/radarr/pause", token, map[string]any{})
 	if r.Code != 204 || len(remote.writes) != 0 {

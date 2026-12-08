@@ -160,7 +160,10 @@ func planBundleUndo(ctx context.Context, tx *sql.Tx, p mediaBundlePlan, chosen m
 	p.Checksum = recognitionHash(raw)
 	return p, nil
 }
-func applyBundleUndo(ctx context.Context, tx *sql.Tx, p mediaBundlePlan) error {
+
+// trusted reports whether a saved component is signed by a trusted key, so a
+// request component restored here keeps the connectors it was installed with.
+func applyBundleUndo(ctx context.Context, tx *sql.Tx, p mediaBundlePlan, trusted func(packageformat.Executable) bool) error {
 	u, e := readBundleUndo(ctx, tx, p.Manifest.Kind)
 	if e != nil {
 		return e
@@ -188,7 +191,7 @@ func applyBundleUndo(ctx context.Context, tx *sql.Tx, p mediaBundlePlan) error {
 			if err != nil {
 				return err
 			}
-			if err = validateExtractionCode(ctx, program); err != nil {
+			if err = validateComponentCode(ctx, program, trusted != nil && trusted(program)); err != nil {
 				return err
 			}
 			entry := registry.Entry{Descriptor: program.Manifest.Module, CodeSHA256: program.Manifest.CodeSHA256}

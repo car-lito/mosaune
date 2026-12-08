@@ -57,6 +57,7 @@ func safePath(s string) bool {
 	}
 	return true
 }
+
 // Validate checks a historical connector; ValidateFor any declared one.
 func (p Transport) Validate(connector string) error {
 	return p.ValidateFor(TransportQuery{Connector: connector})

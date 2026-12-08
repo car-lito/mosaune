@@ -3,7 +3,9 @@
  export let initial:DownloadConfig;export let token:string;export let libraries:{id:string;name:string;kind:string;path?:string}[];export let refresh:()=>Promise<void>;
  let config:DownloadConfig={...initial,key:''};let options:DownloadOptions|undefined;let busy=false;let message='';let error='';let verified='';
  let addingFolder=false;let folderPath='';let folderName='';let addedFolders:typeof libraries=[];
- $: name=config.form?.title??config.id;
+ // The label comes from the component's declaration; the form title and the
+ // identifier are older fallbacks.
+ $: name=config.label||config.form?.title||config.id;
  $: kind=config.kind;
  $: labels=connectorKindLabels(kind);
  $: folderLabel=labels?.plural??'';

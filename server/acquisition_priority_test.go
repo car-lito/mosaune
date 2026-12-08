@@ -30,7 +30,7 @@ func TestAcquisitionImportedFileBackgroundAvailability(t *testing.T) {
 			// Replace only the metadata network provider after the TVDB resolution fixture.
 			p := &arrivalProvider{}
 			c.providers = []MetadataProvider{p}
-			l, e := c.requestLibrary(ctx, cfg)
+			l, e := c.requestLibrary(ctx, cfg, historicalKind(cfg.ID))
 			if e != nil {
 				t.Fatal(e)
 			}

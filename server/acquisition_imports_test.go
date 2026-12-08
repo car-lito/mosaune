@@ -121,7 +121,7 @@ func TestAcquisitionImportMissingProtocol(t *testing.T) {
 func TestAcquisitionImportAmbiguousPaths(t *testing.T) {
 	c, _, _, cfg, work, remote := setupAcquisition(t, "series")
 	ctx := testContext(context.Background())
-	lib, err := c.requestLibrary(ctx, cfg)
+	lib, err := c.requestLibrary(ctx, cfg, historicalKind(cfg.ID))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,6 +38,10 @@ func (client arrClient) previewResource(ctx context.Context, q a.PreviewQuery, p
 	if client.config.ID != p.Connector || external <= 0 {
 		return nil, opt, false, errors.New("Connecteur ou identifiant de préparation invalide.")
 	}
+	d, err := client.declaration(ctx)
+	if err != nil {
+		return nil, opt, false, err
+	}
 	for _, operation := range p.Reads {
 		switch operation {
 		case "status":
@@ -47,7 +51,7 @@ func (client arrClient) previewResource(ctx context.Context, q a.PreviewQuery, p
 			if err := client.exchange(ctx, operation, 0, 0, nil, &status); err != nil {
 				return nil, opt, false, err
 			}
-			if !strings.EqualFold(status.AppName, p.Connector) {
+			if !strings.EqualFold(status.AppName, d.Service) {
 				return nil, opt, false, errors.New("Ce service ne correspond pas au connecteur choisi.")
 			}
 		case "profiles":
@@ -78,7 +82,6 @@ func (client arrClient) previewResource(ctx context.Context, q a.PreviewQuery, p
 	if !validChoices(client.config, opt) {
 		return nil, opt, false, errors.New("Le profil ou le dossier n’existe plus dans le service. Actualisez les réglages.")
 	}
-	var err error
 	obj, err = client.lookup(ctx, external)
 	return obj, opt, false, err
 }

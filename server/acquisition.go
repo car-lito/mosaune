@@ -46,10 +46,13 @@ func validChoices(cfg arrConfig, opt arrOptions) bool {
 	}
 	return p && r
 }
-func (c *catalog) requestLibrary(ctx context.Context, cfg arrConfig) (library, error) {
+
+// requestLibrary returns the Mosaune folder of a connector, which must hold
+// the media kind the connector serves.
+func (c *catalog) requestLibrary(ctx context.Context, cfg arrConfig, kind string) (library, error) {
 	var l library
 	err := c.db.QueryRowContext(ctx, `SELECT id,name,path,kind FROM libraries WHERE id=?`, cfg.Library).Scan(&l.ID, &l.Name, &l.Path, &l.Kind)
-	if err != nil || l.Kind != arrKind(cfg.ID) {
+	if err != nil || kind == "" || l.Kind != kind {
 		return l, errors.New("Choisissez un dossier Mosaune correspondant à ce type de média.")
 	}
 	return l, nil
@@ -130,38 +133,45 @@ type requestPreview struct {
 	Confirmation string `json:"confirmation"`
 }
 
+// previewRequest runs within a session. The host checks that the active
+// connector serves this kind and bounds the input; which kinds take a season
+// is the acquisition component's rule (PreviewQuery.Validate, enforced by the
+// component's "plan" operation).
 func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestPreview, arrConfig, arrObject, discoveryWork, int, error) {
 	var p requestPreview
 	var cfg arrConfig
 	var obj arrObject
 	var external int
 	w, err := c.work(ctx, in.WorkID)
-	// The host checks that a connector serves this kind and bounds the input;
-	// which kinds take a season is the acquisition component's rule
-	// (PreviewQuery.Validate, enforced by the component's "plan" operation).
-	_, served := a.ConnectorFor(w.Kind)
-	if err != nil || !served || in.Season < -1 || in.Season > 1000 {
+	if err != nil || in.Season < -1 || in.Season > 1000 {
 		return p, cfg, obj, w, 0, errors.New("Œuvre ou saison invalide.")
 	}
-	query := policy.PreviewQuery{Kind: w.Kind, Season: in.Season}
 	probe := arrClient{arrConfig{owner: c}}
 	ctx, done, err := probe.openSession(ctx)
 	if err != nil {
 		return p, cfg, obj, w, 0, err
 	}
 	defer done()
+	d, _, err := c.activeConnector(ctx, w.Kind)
+	if err != nil {
+		return p, cfg, obj, w, 0, err
+	}
+	query := previewQuery(d, in.Season)
 	plan, err := probe.previewPlan(ctx, query)
 	if err != nil {
 		return p, cfg, obj, w, 0, err
 	}
-	cfg, err = c.arrConfig(ctx, plan.Connector)
+	if plan.Connector != d.ID {
+		return p, cfg, obj, w, 0, errors.New("Le composant de demandes propose un autre connecteur que celui activé.")
+	}
+	cfg, err = c.arrConfig(ctx, d.ID)
 	if err != nil {
 		return p, cfg, obj, w, 0, err
 	}
 	if !cfg.Enabled || !cfg.Configured {
 		return p, cfg, obj, w, 0, errors.New("Activez ce service dans Réglages → Téléchargements.")
 	}
-	l, err := c.requestLibrary(ctx, cfg)
+	l, err := c.requestLibrary(ctx, cfg, d.Kind)
 	if err != nil {
 		return p, cfg, obj, w, 0, err
 	}
@@ -169,7 +179,7 @@ func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestP
 	if !ok {
 		return p, cfg, obj, w, 0, errors.New("Ce fournisseur ne fournit pas encore les identifiants nécessaires aux demandes.")
 	}
-	external, err = acquisitionIdentifier(ctx, resolver, c.credential(ctx, w.Metadata.Provider), w.Kind, w.Metadata.ProviderID)
+	external, err = acquisitionIdentifierIn(ctx, resolver, c.credential(ctx, w.Metadata.Provider), d.Identifiers, w.Kind, w.Metadata.ProviderID)
 	if err != nil {
 		return p, cfg, obj, w, 0, err
 	}
@@ -193,28 +203,35 @@ func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestP
 }
 func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 	guard := func(w http.ResponseWriter, r *http.Request) bool {
-		for _, connector := range a.Connectors() {
-			if allowed(connector.Kind) {
+		for _, kind := range acquisitionKinds {
+			if allowed(kind) {
 				return true
 			}
 		}
 		http.NotFound(w, r)
 		return false
 	}
+	// Only the connectors declared by the active request component are listed.
 	mux.HandleFunc("GET /api/v1/acquisition/settings", func(w http.ResponseWriter, r *http.Request) {
 		if !guard(w, r) {
 			return
 		}
+		ctx, done, err := (arrClient{arrConfig{owner: c}}).openSession(r.Context())
+		defer done()
 		result := []acquisitionSettingsView{}
-		for _, connector := range a.Connectors() {
-			if allowed(connector.Kind) {
-				cfg, err := c.arrConfig(r.Context(), connector.ID)
-				if err != nil {
-					problem(w, 500, "Réglages indisponibles.")
-					return
-				}
-				cfg.Key = ""
-				result = append(result, c.acquisitionSettings(r.Context(), cfg))
+		// Without an active component nothing is declared: an empty list. A
+		// declaration refused at run time (signature, format) is reported.
+		if errors.Is(err, errAcquisitionUnavailable) {
+			sendJSON(w, 200, result)
+			return
+		}
+		if err != nil {
+			problem(w, 409, err.Error())
+			return
+		}
+		for _, d := range ctx.Value(acquisitionSessionKey{}).(*acquisitionSession).connectors {
+			if allowed(d.Kind) {
+				result = append(result, c.acquisitionSettings(ctx, d))
 			}
 		}
 		sendJSON(w, 200, result)
@@ -231,8 +248,16 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			if !readJSON(w, r, &input) {
 				return
 			}
-			if !allowed(arrKind(input.ID)) {
-				problem(w, 400, "Connecteur inactif.")
+			// The connector must be declared by the active component before its
+			// stored settings are read, compared or written.
+			ctx, done, d, err := c.sessionConnector(r.Context(), input.ID, allowed)
+			defer done()
+			if errors.Is(err, errUndeclaredConnector) {
+				problem(w, 404, err.Error())
+				return
+			}
+			if err != nil {
+				problem(w, 400, err.Error())
 				return
 			}
 			if !c.requestMu.TryLock() {
@@ -240,18 +265,12 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				return
 			}
 			defer c.requestMu.Unlock()
-			cfg, err := c.configInput(r.Context(), input.arrConfig)
+			cfg, err := c.configInput(ctx, input.arrConfig)
 			if err != nil {
 				problem(w, 400, err.Error())
 				return
 			}
 			client := arrClient{cfg}
-			ctx, done, err := client.openSession(r.Context())
-			defer done()
-			if err != nil {
-				problem(w, 400, err.Error())
-				return
-			}
 			form, revision, err := client.settingsForm(ctx)
 			if err != nil {
 				problem(w, 400, err.Error())
@@ -275,9 +294,22 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 					problem(w, 400, "Choisissez un profil et un dossier proposés par le service.")
 					return
 				}
-				if _, err = c.requestLibrary(r.Context(), cfg); err != nil {
+				if _, err = c.requestLibrary(ctx, cfg, d.Kind); err != nil {
 					problem(w, 400, err.Error())
 					return
+				}
+				// At most one active connector per kind: the administrator pauses
+				// the current one first. Writes of "enabled" hold requestMu.
+				if cfg.Enabled {
+					other, err := c.otherActiveConnector(ctx, d)
+					if err != nil {
+						problem(w, 500, "Réglages indisponibles.")
+						return
+					}
+					if other != "" {
+						problem(w, 409, "« "+other+" » sert déjà ce type de média. Mettez-le en pause avant d’activer ce connecteur.")
+						return
+					}
 				}
 				if ctx.Err() != nil {
 					problem(w, 409, "Le composant a été désactivé. Rechargez les réglages.")
@@ -295,16 +327,21 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			}
 			revision = acquisitionFormRevision(ctx, cfg.ID, form, cfg.revision)
 			cfg.Key = ""
-			sendJSON(w, 200, map[string]any{"config": acquisitionSettingsView{arrConfig: cfg, Kind: arrKind(cfg.ID), Form: &form, FormRevision: revision}, "options": opt})
+			sendJSON(w, 200, map[string]any{"config": acquisitionSettingsView{arrConfig: cfg, Kind: d.Kind, Label: d.Label, Form: &form, FormRevision: revision}, "options": opt})
 		})
 	}
 	mux.HandleFunc("POST /api/v1/acquisition/{id}/pause", func(w http.ResponseWriter, r *http.Request) {
 		if !guard(w, r) {
 			return
 		}
-		id := r.PathValue("id")
-		if !allowed(arrKind(id)) {
-			http.NotFound(w, r)
+		ctx, done, d, err := c.sessionConnector(r.Context(), r.PathValue("id"), allowed)
+		defer done()
+		if errors.Is(err, errUndeclaredConnector) {
+			problem(w, 404, err.Error())
+			return
+		}
+		if err != nil {
+			problem(w, 409, err.Error())
 			return
 		}
 		if !c.requestMu.TryLock() {
@@ -312,7 +349,7 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			return
 		}
 		defer c.requestMu.Unlock()
-		if err := (a.ConfigurationStore{DB: c.db}).Pause(r.Context(), id); err != nil {
+		if err := (a.ConfigurationStore{DB: c.db}).Pause(ctx, d.ID); err != nil {
 			problem(w, 500, "Pause non enregistrée.")
 			return
 		}
@@ -349,9 +386,25 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				problem(w, 404, "Œuvre inconnue.")
 				return
 			}
-			cfgID, served := a.ConnectorFor(work.Kind)
-			dest, e := c.arrConfig(r.Context(), cfgID)
-			if !served || e != nil || !canLibrary(r.Context(), dest.Library, work.Kind, "request") {
+			// The destination is the folder of the connector the administrator
+			// enabled for this kind, within the declaration of the active component.
+			// Only an administrator learns why no connector serves this kind;
+			// any other account gets the permission refusal, as before.
+			ctx, done, err := (arrClient{arrConfig{owner: c}}).openSession(r.Context())
+			defer done()
+			var dest arrConfig
+			if err == nil {
+				_, dest, err = c.activeConnector(ctx, work.Kind)
+			}
+			if err != nil {
+				if u := viewer(ctx); u != nil && u.Admin {
+					problem(w, 400, err.Error())
+				} else {
+					problem(w, 403, "Votre compte ne peut pas demander un téléchargement dans cette bibliothèque.")
+				}
+				return
+			}
+			if !canLibrary(ctx, dest.Library, work.Kind, "request") {
 				problem(w, 403, "Votre compte ne peut pas demander un téléchargement dans cette bibliothèque.")
 				return
 			}
@@ -379,7 +432,7 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				problem(w, 409, "La limite de 1 000 demandes de ce prototype est atteinte.")
 				return
 			}
-			p, cfg, obj, work, external, err := c.previewRequest(r.Context(), in)
+			p, cfg, obj, work, external, err := c.previewRequest(ctx, in)
 			if err != nil {
 				problem(w, 400, err.Error())
 				return
@@ -455,6 +508,9 @@ func (c *catalog) syncRequests(ctx context.Context, allowed func(string) bool, f
 		return
 	}
 	// Old requests rotate with new ones. A per-cycle deadline bounds remote work.
+	// One session per cycle, opened for the first request due: its component
+	// declares the connectors that may still be followed.
+	var session *acquisitionSession
 	for i := len(all) - 1; i >= 0; i-- {
 		v := all[i]
 		if !allowed(v.Kind) || ctx.Err() != nil {
@@ -466,6 +522,22 @@ func (c *catalog) syncRequests(ctx context.Context, allowed func(string) bool, f
 		}
 		if !force && time.Since(time.Unix(v.Updated, 0)) < interval {
 			continue
+		}
+		if session == nil {
+			sessionCtx, done, err := (arrClient{arrConfig{owner: c}}).openSession(ctx)
+			if err == nil {
+				defer done()
+				ctx = sessionCtx
+				session = ctx.Value(acquisitionSessionKey{}).(*acquisitionSession)
+			}
+		}
+		if session != nil {
+			if d, ok := session.declared(v.Connector); !ok || d.Kind != v.Kind {
+				v.State = "paused"
+				v.Message = "Suivi en pause : ce connecteur n’est plus déclaré par le composant de demandes actif. Les téléchargements déjà envoyés continuent dans le service."
+				_ = c.saveRequest(ctx, v)
+				continue
+			}
 		}
 		cfg, err := c.arrConfig(ctx, v.Connector)
 		if err != nil {
@@ -523,7 +595,7 @@ func (c *catalog) syncRequest(ctx context.Context, cfg arrConfig, v *acquisition
 		target := cfg
 		target.Library = v.Library
 		if time.Since(c.requestScans[v.Library]) >= 5*time.Minute {
-			l, e := c.requestLibrary(ctx, target)
+			l, e := c.requestLibrary(ctx, target, v.Kind)
 			if e == nil {
 				_, e = c.scan(ctx, l, false)
 				if e == nil {

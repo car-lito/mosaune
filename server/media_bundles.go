@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"mosaune/extensionkit/packageformat"
 	"mosaune/extensionkit/protocol"
 	"mosaune/extensionkit/registry"
 	"mosaune/resources"
@@ -459,7 +460,7 @@ func (c *catalog) mediaBundlePlans(ctx context.Context, id, op string, revision 
 	if len(p.Blockers) > 0 {
 		return nil, errors.New("Résolvez les conflits avant de continuer.")
 	}
-	if e = applyMediaBundlePlanTx(ctx, tx, p, op, rev); e != nil {
+	if e = applyMediaBundlePlanTx(ctx, tx, p, op, rev, c.componentSigned); e != nil {
 		return nil, e
 	}
 	if e = tx.Commit(); e != nil {
@@ -517,10 +518,10 @@ func (c *catalog) mediaBundleRoutes(mux *secureMux) {
 }
 
 // Apply an already validated plan within the caller's transaction.
-func applyMediaBundlePlanTx(ctx context.Context, tx *sql.Tx, p mediaBundlePlan, op string, rev int64) error {
+func applyMediaBundlePlanTx(ctx context.Context, tx *sql.Tx, p mediaBundlePlan, op string, rev int64, trusted func(packageformat.Executable) bool) error {
 	var e error
 	if op == "restore" {
-		if e = applyBundleUndo(ctx, tx, p); e != nil {
+		if e = applyBundleUndo(ctx, tx, p, trusted); e != nil {
 			return e
 		}
 	} else {

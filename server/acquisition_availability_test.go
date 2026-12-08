@@ -16,7 +16,7 @@ func TestAcquisitionAvailabilityReplacement(t *testing.T) {
 	if resp := confirmAcquisition(t, h, token, work, -1); resp.Code != 201 {
 		t.Fatal(resp.Body.String())
 	}
-	lib, err := c.requestLibrary(ctx, cfg)
+	lib, err := c.requestLibrary(ctx, cfg, historicalKind(cfg.ID))
 	if err != nil {
 		t.Fatal(err)
 	}

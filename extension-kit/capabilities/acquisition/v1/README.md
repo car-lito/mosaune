@@ -116,4 +116,11 @@ Acquisition 0.11.0 expose `describe-connectors` (entrée vide) et renvoie `Conne
 - **Confiance.** Un composant non signé, ou signé par une clé inconnue, ne peut déclarer que Radarr et Sonarr. Un connecteur hors de cette liste exige une archive portant `signature.ed25519` (signature du manifeste par une clé de confiance de l’hôte, la clé officielle par défaut).
 - **Compatibilité.** Un composant dont `minCore` est antérieur à 0.0.134 n’est pas interrogé et garde Radarr et Sonarr. À partir de 0.0.134, la déclaration est exigée et l’hôte la valide lui-même ; il ne compte pas sur le contrôle du composant.
 
-L’hôte garde l’adresse saisie, la clé, l’en-tête d’authentification, les délais, les tailles et le refus des redirections. Les routes, formulaires, aperçu et envoi d’un connecteur déclaré viennent avec le lot 4b ; jusque-là, l’hôte ne sert que Radarr et Sonarr.
+L’hôte garde l’adresse saisie, la clé, l’en-tête d’authentification, les délais, les tailles et le refus des redirections.
+
+## Connecteur actif (cœur 0.0.135)
+
+- **Déclaration lue à l’usage.** L’hôte lit la déclaration du composant actif à chaque session ; la confiance vient de l’archive installée, comparée au code exécuté. Routes, formulaires, aperçu, envoi et suivi ne servent que les connecteurs de cette déclaration.
+- **Aperçu.** Pour un connecteur déclaré non historique, `PreviewQuery` porte aussi `connector` et `model` (type cohérent avec le modèle) ; le plan renvoyé doit nommer ce connecteur. Pour Radarr et Sonarr, la requête reste `{kind, season}` et le plan nomme le connecteur historique du type. Acquisition 0.12.0 prépare le connecteur demandé sous son nom.
+- **Déclaration utilisée.** `identifiers` est l’espace d’identifiants demandé au fournisseur de métadonnées ; `service` est le nom attendu dans la réponse d’état (`appName`) ; `label` est affiché par l’écran.
+- **Choix.** L’administrateur active un connecteur par type ; l’hôte n’en choisit jamais un autre à sa place.

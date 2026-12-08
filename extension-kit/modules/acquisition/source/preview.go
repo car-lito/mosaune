@@ -14,6 +14,12 @@ func previewPlan(q a.PreviewQuery) (a.PreviewPlan, error) {
 	if err := json.Unmarshal(previewJSON, &plans); err != nil {
 		return a.PreviewPlan{}, err
 	}
+	// The reads depend on the kind. A declared connector named by the host
+	// (core 0.0.135) is prepared under its own name; a historical one keeps
+	// the connector of preview.json.
 	p := plans[q.Kind]
+	if q.Connector != "" {
+		p.Connector = q.Connector
+	}
 	return p, p.Validate(q)
 }

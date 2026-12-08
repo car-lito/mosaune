@@ -12,6 +12,11 @@ func (client arrClient) trackingReader(ctx context.Context) (*cataloguer, error)
 	if !ok || s.owner != client.config.owner {
 		return nil, errors.New("Session de demandes absente.")
 	}
+	d, err := client.declaration(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := connectorQuery(d)
 	r, err := loadFactProjector(ctx, s.descriptor, s.code, a.Capability)
 	if err != nil {
 		return nil, err
@@ -23,12 +28,11 @@ func (client arrClient) trackingReader(ctx context.Context) (*cataloguer, error)
 		r.engine.Close()
 		return nil, errors.New("Le composant de demandes installé ne prend pas en charge le suivi. Mettez-le à jour ou choisissez un composant compatible.")
 	}
-	if _, err = readAcquisitionObservations(ctx, r, a.ObservationQuery{Connector: client.config.ID}); err != nil {
+	if _, err = readAcquisitionObservations(ctx, r, a.ObservationQuery{Connector: q.Connector, Model: q.Model}); err != nil {
 		r.engine.Close()
 		return nil, err
 	}
-	kind := arrKind(client.config.ID)
-	if _, err = readAcquisitionAvailability(ctx, r, a.AvailabilityQuery{Scope: a.PreviewQuery{Kind: kind, Season: -1}}); err != nil {
+	if _, err = readAcquisitionAvailability(ctx, r, a.AvailabilityQuery{Scope: a.PreviewQuery{Kind: d.Kind, Season: -1}}); err != nil {
 		r.engine.Close()
 		return nil, err
 	}
@@ -46,7 +50,11 @@ func readAcquisitionObservations(ctx context.Context, r *cataloguer, query a.Obs
 // Full responses and private paths remain in the host. The installed component
 // chooses bounded reads; the shared contract projects only typed evidence.
 func (client arrClient) trackingObservations(ctx context.Context, reader *cataloguer, v acquisitionRequest, obj arrObject) (a.Tracking, []arrObject, error) {
-	query := a.ObservationQuery{Connector: client.config.ID, RemoteID: number(obj["id"])}
+	tq, err := client.transportQuery(ctx)
+	if err != nil {
+		return a.Tracking{}, nil, err
+	}
+	query := a.ObservationQuery{Connector: tq.Connector, Model: tq.Model, RemoteID: number(obj["id"])}
 	p, err := readAcquisitionObservations(ctx, reader, query)
 	if err != nil {
 		return a.Tracking{}, nil, err

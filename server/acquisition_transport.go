@@ -29,6 +29,10 @@ func (client arrClient) transportProfile(ctx context.Context) (a.Transport, erro
 	if !ok || s.owner != client.config.owner {
 		return a.Transport{}, errors.New("Session de demandes absente.")
 	}
+	q, err := client.transportQuery(ctx)
+	if err != nil {
+		return a.Transport{}, err
+	}
 	s.transportMu.Lock()
 	defer s.transportMu.Unlock()
 	if p, ok := s.transports[client.config.ID]; ok {
@@ -39,10 +43,10 @@ func (client arrClient) transportProfile(ctx context.Context) (a.Transport, erro
 		return a.Transport{}, err
 	}
 	defer r.engine.Close()
-	p, err := readAcquisitionTransport(ctx, r, a.TransportQuery{Connector: client.config.ID})
+	p, err := readAcquisitionTransport(ctx, r, q)
 	var format a.WireFormat
 	if err == nil {
-		format, err = readAcquisitionWire(ctx, r, a.TransportQuery{Connector: client.config.ID})
+		format, err = readAcquisitionWire(ctx, r, q)
 	}
 	if err == nil {
 		if s.transports == nil {
@@ -71,7 +75,11 @@ func (client arrClient) exchange(ctx context.Context, operation string, id, page
 	if err != nil {
 		return err
 	}
-	method, relative, err := p.Resolve(client.config.ID, operation, id, page)
+	q, err := client.transportQuery(ctx)
+	if err != nil {
+		return err
+	}
+	method, relative, err := p.ResolveFor(q, operation, id, page)
 	if err != nil {
 		return errors.New("Opération du connecteur invalide.")
 	}
@@ -91,7 +99,7 @@ func (client arrClient) exchange(ctx context.Context, operation string, id, page
 		if err != nil || len(data) > 8<<20 {
 			return errors.New("Demande invalide ou trop volumineuse.")
 		}
-		data, err = format.Convert(client.config.ID, operation, true, data)
+		data, err = format.ConvertFor(q, operation, true, data)
 		if err != nil {
 			return errors.New("Données de demande incompatibles avec le connecteur.")
 		}
@@ -122,7 +130,7 @@ func (client arrClient) exchange(ctx context.Context, operation string, id, page
 		return errors.New("Réponse du service incomplète ou trop volumineuse.")
 	}
 	if out != nil {
-		b, err = format.Convert(client.config.ID, operation, false, b)
+		b, err = format.ConvertFor(q, operation, false, b)
 		if err != nil {
 			return errors.New("Données du service ambiguës ou incompatibles avec le connecteur.")
 		}

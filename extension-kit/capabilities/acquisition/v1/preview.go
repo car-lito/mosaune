@@ -8,14 +8,25 @@ import (
 	"unicode/utf8"
 )
 
+// PreviewQuery names the media kind and season. Since core 0.0.135 it also
+// names the active connector when that connector is not historical (Radarr,
+// Sonarr): the component then prepares that connector, with its declared
+// model. For a historical connector both fields stay empty, as before.
 type PreviewQuery struct {
-	Kind   string `json:"kind"`
-	Season int    `json:"season"`
+	Kind      string `json:"kind"`
+	Season    int    `json:"season"`
+	Connector string `json:"connector,omitempty"`
+	Model     string `json:"model,omitempty"`
 }
 
 func (q PreviewQuery) Validate() error {
 	if (q.Kind != "films" && q.Kind != "series") || q.Season < -1 || q.Season > 1000 || (q.Kind == "films" && q.Season != -1) {
 		return errors.New("Œuvre ou saison invalide.")
+	}
+	if q.Connector != "" || q.Model != "" {
+		if HistoricalID(q.Connector) || modelKind[ConnectorModel(q.Connector, q.Model)] != q.Kind {
+			return errors.New("Connecteur de l’aperçu invalide.")
+		}
 	}
 	return nil
 }
@@ -37,7 +48,11 @@ func (p PreviewPlan) Validate(q PreviewQuery) error {
 	if q.Validate() != nil || p.Version != 1 || len(p.Reads) != 4 || (p.Missing != "lookup" && p.Missing != "reject") {
 		return bad
 	}
-	if (q.Kind == "films" && p.Connector != "radarr") || (q.Kind == "series" && p.Connector != "sonarr") {
+	if q.Connector != "" {
+		if p.Connector != q.Connector {
+			return bad
+		}
+	} else if d, ok := historicalDeclaration(p.Connector); !ok || d.Kind != q.Kind {
 		return bad
 	}
 	if p.Reads[0] != "status" {

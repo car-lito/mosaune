@@ -14,10 +14,18 @@ import (
 // Acquisition consumes the generic provider identity contract. Remote routes and
 // response field names belong to the installed provider, never to this adapter.
 func acquisitionIdentifier(ctx context.Context, p MetadataIdentifierProvider, secret, kind, id string) (int, error) {
-	namespace := "tmdb"
-	if kind == "series" {
-		namespace = "tvdb"
-	} else if kind != "films" {
+	for _, d := range a.Historical() {
+		if d.Kind == kind {
+			return acquisitionIdentifierIn(ctx, p, secret, d.Identifiers, kind, id)
+		}
+	}
+	return 0, errors.New("Type de média invalide.")
+}
+
+// acquisitionIdentifierIn asks the metadata provider for the identifier space
+// a connector declared (tmdb for Radarr, tvdb for Sonarr).
+func acquisitionIdentifierIn(ctx context.Context, p MetadataIdentifierProvider, secret, namespace, kind, id string) (int, error) {
+	if kind != "films" && kind != "series" {
 		return 0, errors.New("Type de média invalide.")
 	}
 	value, err := p.ResolveIdentifier(ctx, secret, metadata.IdentifierQuery{Kind: kind, ID: id, Namespace: namespace})
@@ -45,16 +53,6 @@ type arrConfig struct {
 	Library      string `json:"library"`
 }
 
-func arrKind(id string) string { return cfg.ConnectorKind(id) }
-
-// acquisitionConnectorIDs lists the approved connectors for package checks.
-func acquisitionConnectorIDs() []string {
-	ids := []string{}
-	for _, c := range cfg.Connectors() {
-		ids = append(ids, c.ID)
-	}
-	return ids
-}
 func cleanArrURL(raw string) (string, error) { return cfg.NormalizeAddress(raw) }
 
 type arrClient struct{ config arrConfig }
@@ -87,10 +85,14 @@ func (a arrClient) options(ctx context.Context) (arrOptions, error) {
 		AppName string `json:"appName"`
 	}
 	var result arrOptions
+	d, err := a.declaration(ctx)
+	if err != nil {
+		return result, err
+	}
 	if err := a.exchange(ctx, "status", 0, 0, nil, &status); err != nil {
 		return result, err
 	}
-	if !strings.EqualFold(status.AppName, a.config.ID) {
+	if !strings.EqualFold(status.AppName, d.Service) {
 		return result, errors.New("Ce service ne correspond pas au connecteur choisi.")
 	}
 	if err := a.exchange(ctx, "profiles", 0, 0, nil, &result.Profiles); err != nil {

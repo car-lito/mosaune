@@ -28,8 +28,15 @@ func (c *catalog) configInput(ctx context.Context, v arrConfig) (arrConfig, erro
 	next, err := a.PrepareConfiguration(v.document(), old.document())
 	return c.configFromDocument(next), err
 }
+
+// A declared connector gets its settings owner on its first save; Radarr and
+// Sonarr are registered with the component (Register leaves existing ones).
 func (c *catalog) saveAcquisitionConfiguration(ctx context.Context, v *arrConfig) error {
-	if err := (a.ConfigurationStore{DB: c.db}).Save(ctx, v.document()); err != nil {
+	store := a.ConfigurationStore{DB: c.db}
+	if err := store.Register(ctx, v.ID); err != nil {
+		return err
+	}
+	if err := store.Save(ctx, v.document()); err != nil {
 		return err
 	}
 	v.revision++

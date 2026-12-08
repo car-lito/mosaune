@@ -9,6 +9,45 @@ import (
 func fixturePreviewPlan() PreviewPlan {
 	return PreviewPlan{Version: 1, Connector: "sonarr", Reads: []string{"status", "find", "roots", "profiles"}, Missing: "lookup", MissingMessage: "Absent", SeasonMessage: "Saison absente", ProfilePrefix: "Profil #"}
 }
+
+// A declared connector is prepared by name and model; a historical one keeps
+// the kind-only query and cannot be renamed or given another model.
+func TestPreviewDeclaredConnector(t *testing.T) {
+	q := PreviewQuery{Kind: "films", Season: -1, Connector: "exempl", Model: ModelFilm}
+	p := fixturePreviewPlan()
+	p.Connector = "exempl"
+	if err := p.Validate(q); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"radarr", "autre"} {
+		p.Connector = other
+		if p.Validate(q) == nil {
+			t.Fatal("plan for another connector accepted:", other)
+		}
+	}
+	for _, bad := range []PreviewQuery{
+		{Kind: "films", Season: -1, Connector: "radarr"},
+		{Kind: "films", Season: -1, Connector: "radarr", Model: ModelFilm},
+		{Kind: "films", Season: -1, Connector: "exempl"},
+		{Kind: "films", Season: -1, Connector: "exempl", Model: ModelSeries},
+		{Kind: "series", Season: -1, Connector: "exempl", Model: ModelFilm},
+		{Kind: "films", Season: -1, Model: ModelFilm},
+		{Kind: "films", Season: -1, Connector: "plan", Model: ModelFilm},
+	} {
+		if bad.Validate() == nil {
+			t.Fatal("invalid preview query accepted:", bad)
+		}
+	}
+	p.Connector = "radarr"
+	if p.Validate(PreviewQuery{Kind: "films", Season: -1}) != nil || p.Validate(PreviewQuery{Kind: "series", Season: -1}) == nil {
+		t.Fatal("historical preview changed")
+	}
+	payload, _ := json.Marshal(PreviewQuery{Kind: "films", Season: -1})
+	if string(payload) != `{"kind":"films","season":-1}` {
+		t.Fatal("historical query sent new fields:", string(payload))
+	}
+}
+
 func TestPreviewGuardsAndPrivateDestination(t *testing.T) {
 	q := PreviewQuery{Kind: "series", Season: 1}
 	p := fixturePreviewPlan()

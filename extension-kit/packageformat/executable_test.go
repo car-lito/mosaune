@@ -38,6 +38,7 @@ func TestLocalExecutableFormatIntegrityAndCompatibility(t *testing.T) {
 		}
 	}
 }
+
 // A publisher signature is optional; only SignedBy with the host's keys trusts it.
 func TestExecutableSignature(t *testing.T) {
 	code := []byte{0, 97, 115, 109, 1, 0, 0, 0}

@@ -37,6 +37,7 @@ func wireVocabulary(model string) map[string][]string {
 	}
 	return shapes
 }
+
 // Validate checks a historical connector; ValidateFor any declared one.
 func (f WireFormat) Validate(connector string) error {
 	return f.ValidateFor(TransportQuery{Connector: connector})

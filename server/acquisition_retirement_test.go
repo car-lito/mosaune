@@ -55,7 +55,7 @@ func TestAcquisitionRetirementSharingAndReinstall(t *testing.T) {
 	if err != nil || shared.Key != old.Key {
 		t.Fatal("family removal erased shared connector", shared, err)
 	}
-	before := c.acquisitionSettings(ctx, c.configFromDocument(old)).FormRevision
+	before := c.acquisitionSettings(ctx, historicalConnector("radarr")).FormRevision
 	if err := retirementChange(t, c, "acquisition", "disable"); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestAcquisitionRetirementSharingAndReinstall(t *testing.T) {
 	if err = (a.ConfigurationStore{DB: c.db}).Save(ctx, old); !errors.Is(err, configuration.ErrConflict) {
 		t.Fatal("stale settings revived", err)
 	}
-	after := c.acquisitionSettings(ctx, c.configFromDocument(stored)).FormRevision
+	after := c.acquisitionSettings(ctx, historicalConnector("radarr")).FormRevision
 	if before == "" || after == "" || before == after {
 		t.Fatal("old form still valid")
 	}

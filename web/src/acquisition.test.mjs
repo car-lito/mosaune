@@ -8,13 +8,13 @@ const accepted=['configured','enabled','formRevision','id','key','library','prof
 
 test('test and save send only the fields the server accepts',()=>{
  // A settings view as returned by GET acquisition/settings, with display-only data.
- const view={id:'radarr',kind:'films',url:'http://nas:7878',key:'',configured:true,enabled:false,profile:4,root:'/movies',library:'lib-1',form:{version:1,title:'Radarr',instructions:[],fields:[]},formRevision:'rev-1',formError:'old error'};
+ const view={id:'radarr',kind:'films',label:'Radarr',url:'http://nas:7878',key:'',configured:true,enabled:false,profile:4,root:'/movies',library:'lib-1',form:{version:1,title:'Radarr',instructions:[],fields:[]},formRevision:'rev-1',formError:'old error'};
  const sent=JSON.parse(JSON.stringify(connectorPayload(view)));
  assert.deepEqual(Object.keys(sent).sort(),accepted);
  assert.equal(sent.formRevision,'rev-1');
  const saved=JSON.parse(JSON.stringify(connectorPayload(view,{enabled:true})));
  assert.equal(saved.enabled,true);
- for(const key of ['kind','form','formError'])assert.ok(!(key in saved),key);
+ for(const key of ['kind','label','form','formError'])assert.ok(!(key in saved),key);
 });
 
 test('connector labels follow the announced media kind, not the connector name',()=>{
