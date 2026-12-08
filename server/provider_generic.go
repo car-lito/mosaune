@@ -768,6 +768,7 @@ func (p *genericProvider) accessFor(m packageformat.Manifest) providerServiceAcc
 	hosts := m.Transport.Hosts()
 	if servedByGeneric(m) {
 		access.sources = append([]transport.Source{}, m.Transport.Sources...)
+		access.provider = p.id
 	}
 	access.services = []extensionServiceView{{Name: packageformat.HTTPService, Label: "Consulter " + m.Name, Description: "Recherches, fiches et images depuis " + strings.Join(hosts, ", ") + ". Les clés restent gérées par Mosaune. Retirer cet accès arrête aussi les consultations en cours ; les fiches déjà enregistrées restent disponibles.", Operations: []string{"get"}}}
 	return access

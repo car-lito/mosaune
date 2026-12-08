@@ -182,6 +182,43 @@ func declaredFingerprints(m packageformat.Manifest) map[string]string {
 	return out
 }
 
+type sqlRowQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// installedSourceFingerprints reads the generic sources of the package
+// installed for this provider (empty when none is installed).
+func installedSourceFingerprints(ctx context.Context, db sqlRowQueryer, provider string) (map[string]string, error) {
+	var raw []byte
+	err := db.QueryRowContext(ctx, `SELECT archive FROM provider_packages WHERE id=?`, provider).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The archive was authenticated when it was installed.
+	m, ok := archiveManifest(raw)
+	if !ok {
+		return nil, errors.New("Paquet installé illisible.")
+	}
+	return declaredFingerprints(m), nil
+}
+
+// sameSources reports whether the sources an access was resolved with are
+// exactly those of the installed package.
+func sameSources(installed map[string]string, sources []transport.Source) bool {
+	if len(installed) != len(sources) {
+		return false
+	}
+	for _, s := range sources {
+		if fp, ok := installed[s.ID]; !ok || fp != sourceFingerprint(s) {
+			return false
+		}
+	}
+	return true
+}
+
 // reconcileSourceConsents runs in the package transaction. A fresh install
 // starts without any consent. An update keeps the consent of a source whose
 // destinations stay within it, narrowed to them (a later widening needs a new
@@ -190,8 +227,17 @@ func declaredFingerprints(m packageformat.Manifest) map[string]string {
 // former sources) refuses a stale save instead of granting unseen ones.
 func reconcileSourceConsents(ctx context.Context, tx *sql.Tx, owner string, current, next packageformat.Manifest, fresh bool) error {
 	if fresh {
-		_, err := tx.ExecContext(ctx, `DELETE FROM provider_source_consents WHERE owner=?`, owner)
-		return err
+		if _, err := tx.ExecContext(ctx, `DELETE FROM provider_source_consents WHERE owner=?`, owner); err != nil || !servedByGeneric(next) {
+			return err
+		}
+		// A form opened before a removal must not grant the sources of the
+		// new package (#24): the revision always changes.
+		store := authorization.SQLStore{DB: tx}
+		state, err := store.Read(ctx, owner)
+		if err != nil {
+			return err
+		}
+		return store.Apply(ctx, owner, authorization.Patch{Revision: &state.Revision, Granted: state.Granted})
 	}
 	if !servedByGeneric(next) || next.Transport == nil {
 		// Consents only apply to the generic adapter; another adapter keeps

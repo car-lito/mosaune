@@ -1,3 +1,12 @@
+## 0.0.132 — formulaire d’accès et mises à jour (#24)
+
+Refs #24, #3.
+- **Avant.** Un formulaire d’accès lu pendant une mise à jour pouvait montrer les anciennes adresses avec la nouvelle révision ; l’enregistrer accordait une adresse jamais affichée. Un formulaire ouvert avant une désinstallation pouvait aussi s’appliquer au paquet réinstallé.
+- **Lecture.** `GET …/authorizations` est servi sous le même verrou que les installations, restaurations et retraits : sources affichées et révision viennent du même paquet.
+- **Écriture.** `PUT` vérifie dans sa transaction que les sources du formulaire sont exactement celles du paquet installé ; sinon 409, rien n’est modifié.
+- **Réinstallation.** Une installation neuve sur l’adaptateur générique change toujours la révision des accords.
+- **Tests.** `TestSourceConsentFormAcrossUpdate` : lecture avant mise à jour (la mise à jour attend, l’ancien formulaire reçoit 409), mise à jour avant lecture (nouvelles adresses affichées et accordables), accès résolu avant mise à jour (refus), restauration puis retrait et réinstallation (409). Trois de ces cas échouent sur 0.0.131 et passent sur 0.0.132. Pas d’essai dans l’interface.
+
 ## 0.0.131 — accords réseau par source (E3 lot 3)
 
 Refs #3. Décisions du propriétaire : accord partiel permis ; retirer l’accord d’une source arrête tous les appels du module.

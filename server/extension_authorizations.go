@@ -18,6 +18,11 @@ func (c *catalog) extensionAuthorizationRoutes(mux *secureMux) {
 		return access, ok
 	}
 	mux.HandleFunc("GET /api/v1/extensions/{id}/authorizations", func(w http.ResponseWriter, r *http.Request) {
+		// Under the lock of package changes (#24): the sources shown and the
+		// revision come from the same installed package. A form never pairs
+		// former destinations with the revision of an update.
+		c.extensionMu.Lock()
+		defer c.extensionMu.Unlock()
 		access, ok := provider(w, r)
 		if !ok {
 			return

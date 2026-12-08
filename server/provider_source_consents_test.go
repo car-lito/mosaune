@@ -10,7 +10,9 @@ import (
 	f "mosaune/extensionkit/packageformat"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 )
 
 // Per-source network consent (E3 lot 3a): the example provider (real WASM
@@ -270,6 +272,180 @@ func TestSourceConsentUpdateAddsSource(t *testing.T) {
 	if _, err := x.p.Search(ctx, "", MetadataQuery{Kind: "films", Title: "Lumière"}); err != nil {
 		t.Fatal("unchanged source lost its consent", err)
 	}
+}
+
+// pausedAccess holds the access lookup of one request, to interleave it with
+// a package update (#24).
+type pausedAccess struct {
+	*genericProvider
+	once     sync.Once
+	captured chan struct{}
+	release  chan struct{}
+}
+
+func (p *pausedAccess) ServiceAccess() providerServiceAccess {
+	a := p.genericProvider.ServiceAccess()
+	p.once.Do(func() { close(p.captured); <-p.release })
+	return a
+}
+
+// movedImages signs release 1.1.0 where the source "images" moves to another
+// address.
+func movedImages(t *testing.T, x sourceFixture) f.Package {
+	t.Helper()
+	next := exampleManifest(t, "1.1.0")
+	for i := range next.Transport.Sources {
+		if next.Transport.Sources[i].ID == "images" {
+			next.Transport.Sources[i].BaseURL = "https://nouvelle-image.exemple.invalid"
+		}
+	}
+	return signExample(t, x.key, next)
+}
+
+// imagesGranted returns the destination of "images" when it is granted.
+func imagesGranted(t *testing.T, x sourceFixture) string {
+	t.Helper()
+	for _, s := range readSourceAccess(t, x.h, x.token).Sources {
+		if s.ID == "images" && s.Granted {
+			return s.Destinations[0]
+		}
+	}
+	return ""
+}
+
+// #24: the form shows the sources and the revision of one installed package,
+// and a save can never grant a destination the form did not show, whatever
+// the order of the read and of an update.
+func TestSourceConsentFormAcrossUpdate(t *testing.T) {
+	access := "/api/v1/extensions/" + exampleModule + "/authorizations"
+	shownImages := func(v sourceAccessView) string {
+		for _, s := range v.Sources {
+			if s.ID == "images" {
+				return s.Destinations[0]
+			}
+		}
+		return ""
+	}
+	t.Run("read first, update waits", func(t *testing.T) {
+		x := newSourceFixture(t)
+		paused := &pausedAccess{genericProvider: x.p, captured: make(chan struct{}), release: make(chan struct{})}
+		for i, p := range x.c.providers {
+			if p == x.p {
+				x.c.providers[i] = paused
+			}
+		}
+		var released sync.Once
+		release := func() { released.Do(func() { close(paused.release) }) }
+		defer release()
+		read := make(chan sourceAccessView, 1)
+		go func() {
+			var v sourceAccessView
+			w := call(t, x.h, "GET", access, x.token, nil)
+			_ = json.Unmarshal(w.Body.Bytes(), &v)
+			read <- v
+		}()
+		select {
+		case <-paused.captured:
+		case <-time.After(10 * time.Second):
+			t.Fatal("read did not start")
+		}
+		pack := movedImages(t, x)
+		installed := make(chan error, 1)
+		go func() {
+			x.c.extensionMu.Lock()
+			defer x.c.extensionMu.Unlock()
+			installed <- x.p.installPackage(context.Background(), pack, x.first.Checksum, false)
+		}()
+		select {
+		case err := <-installed:
+			t.Fatal("update committed during a read of the form", err)
+		case <-time.After(5 * time.Second): // an update takes well under this
+		}
+		release()
+		shown := <-read
+		if err := <-installed; err != nil {
+			t.Fatal(err)
+		}
+		if shownImages(shown) != "https://images.exemple.invalid" {
+			t.Fatal("read mixed packages", shown)
+		}
+		if code := x.put(t, map[string]any{"revision": shown.Revision, "granted": httpGrant, "sources": []string{"images"}}); code != 409 {
+			t.Fatal("stale form saved after update", code)
+		}
+		if got := imagesGranted(t, x); got != "" {
+			t.Fatal("unseen destination granted", got)
+		}
+	})
+	t.Run("update first, read shows it", func(t *testing.T) {
+		x := newSourceFixture(t)
+		pack := movedImages(t, x)
+		if w := uploadArchive(t, x.h, x.token, "/api/v1/provider-package-installs/install", pack.Archive, pack.Checksum, x.first.Checksum); w.Code != 201 {
+			t.Fatal("update", w.Code, w.Body.String())
+		}
+		shown := readSourceAccess(t, x.h, x.token)
+		if shownImages(shown) != "https://nouvelle-image.exemple.invalid" {
+			t.Fatal("read after update", shown)
+		}
+		if code := x.put(t, map[string]any{"revision": shown.Revision, "granted": httpGrant, "sources": []string{"images"}}); code != 204 {
+			t.Fatal("current form", code)
+		}
+		if got := imagesGranted(t, x); got != "https://nouvelle-image.exemple.invalid" {
+			t.Fatal("granted", got)
+		}
+	})
+	t.Run("access resolved before update refuses", func(t *testing.T) {
+		x := newSourceFixture(t)
+		stale := x.p.ServiceAccess()
+		state, err := stale.read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pack := movedImages(t, x)
+		if w := uploadArchive(t, x.h, x.token, "/api/v1/provider-package-installs/install", pack.Archive, pack.Checksum, x.first.Checksum); w.Code != 201 {
+			t.Fatal("update", w.Code, w.Body.String())
+		}
+		now, err := stale.read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{"images"}
+		if err = stale.applySources(context.Background(), authorization.Patch{Revision: &now.Revision, Granted: state.Requested}, &ids); !errors.Is(err, errProviderReplaced) {
+			t.Fatal("stale access granted", err)
+		}
+		if got := imagesGranted(t, x); got != "" {
+			t.Fatal("unseen destination granted", got)
+		}
+	})
+	t.Run("restoration and removal", func(t *testing.T) {
+		x := newSourceFixture(t)
+		pack := movedImages(t, x)
+		if w := uploadArchive(t, x.h, x.token, "/api/v1/provider-package-installs/install", pack.Archive, pack.Checksum, x.first.Checksum); w.Code != 201 {
+			t.Fatal("update", w.Code, w.Body.String())
+		}
+		before := readSourceAccess(t, x.h, x.token)
+		if w := call(t, x.h, "POST", "/api/v1/provider-packages/exemple/rollback", x.token, map[string]string{"checksum": pack.Checksum, "previousChecksum": x.first.Checksum}); w.Code >= 300 {
+			t.Fatal("restoration", w.Code, w.Body.String())
+		}
+		if code := x.put(t, map[string]any{"revision": before.Revision, "granted": httpGrant, "sources": []string{"images"}}); code != 409 {
+			t.Fatal("form of the update saved after restoration", code)
+		}
+		restored := readSourceAccess(t, x.h, x.token)
+		if shownImages(restored) != "https://images.exemple.invalid" {
+			t.Fatal("restored sources", restored)
+		}
+		if w := call(t, x.h, "DELETE", "/api/v1/provider-packages/exemple", x.token, map[string]string{"checksum": x.first.Checksum}); w.Code != 204 {
+			t.Fatal("removal", w.Code, w.Body.String())
+		}
+		if w := uploadArchive(t, x.h, x.token, "/api/v1/provider-package-installs/install", pack.Archive, pack.Checksum, ""); w.Code != 201 {
+			t.Fatal("reinstall", w.Code, w.Body.String())
+		}
+		if code := x.put(t, map[string]any{"revision": restored.Revision, "granted": httpGrant, "sources": []string{"images"}}); code != 409 {
+			t.Fatal("form opened before removal saved after reinstall", code)
+		}
+		if got := imagesGranted(t, x); got != "" {
+			t.Fatal("unseen destination granted", got)
+		}
+	})
 }
 
 // Schema 55: a module that had network consent receives the consent of every

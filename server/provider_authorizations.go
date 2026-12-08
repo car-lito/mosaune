@@ -26,6 +26,8 @@ type providerServiceAccess struct {
 	// adapter, consented one by one under the module switch. nil for an
 	// adapter without per-source consent.
 	sources []transport.Source
+	// provider: the installed package that declares these sources.
+	provider string
 }
 
 // authorizationView is the access state shown to the administrator: the
@@ -164,6 +166,16 @@ func (a providerServiceAccess) applySources(ctx context.Context, patch authoriza
 	}
 	var consented map[string]string
 	if a.sources != nil {
+		// The consent applies to the sources of the installed package, read in
+		// this transaction (#24): an access resolved before an update refuses
+		// instead of granting destinations nobody was shown.
+		installed, e := installedSourceFingerprints(ctx, tx, a.provider)
+		if e != nil {
+			return e
+		}
+		if !sameSources(installed, a.sources) {
+			return errProviderReplaced
+		}
 		chosen, e := sourceChoice(a.sources, a.allows(state), sources)
 		if e != nil {
 			return e
