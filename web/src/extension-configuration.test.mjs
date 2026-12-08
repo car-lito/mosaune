@@ -77,10 +77,12 @@ test('after an installation elsewhere, unsaved access choices are kept and flagg
   box().checked = true;
   box().dispatchEvent(new Event('change', {bubbles: true}));
   await env.settle();
-  const before = mounted.target.textContent;
+  const warning = () => mounted.target.querySelector('.extension-warning[role=status]');
+  assert.equal(warning(), null, 'pas d’avertissement avant le changement extérieur');
   granted = false;
   window.dispatchEvent(new Event('mosaune-provider-settings'));
   await env.settle();
   assert.equal(box().checked, true, 'le choix non enregistré reste affiché');
-  assert.notEqual(mounted.target.textContent, before, 'le formulaire signale le changement extérieur');
+  assert.match(warning()?.textContent ?? '', /ont changé ailleurs/, 'avertissement de changement extérieur affiché');
+  assert.ok(warning().querySelector('button'), 'bouton de rechargement proposé');
 });
