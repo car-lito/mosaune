@@ -1,3 +1,12 @@
+## 0.0.133 — tests de composants rendus (#21, #22)
+
+Refs #21, #22, #3. Aucun changement de comportement de l’application.
+- **Dépendance de développement.** `happy-dom` 21.0.4, version exacte, inscrite dans `package-lock.json` (accord du propriétaire). Elle sert uniquement aux tests ; l’interface livrée ne l’inclut pas.
+- **Banc commun.** `web/src/render-harness.mjs` compile les vrais composants Svelte et modules TypeScript de `web/src` dans un dossier temporaire, avec le compilateur du dépôt, puis les affiche dans une fenêtre Happy DOM. Réponses synthétiques fournies par chaque test, attentes bornées, nettoyage du composant, de la fenêtre et du dossier. Aucun serveur, catalogue ni réseau.
+- **#21** (`extension-configuration.test.mjs`, vrai `ExtensionConfiguration.svelte`) : réussite ou échec tardif de l’ancien propriétaire, échec d’un rechargement dépassé, nouvel état des accès après une installation ailleurs, choix d’accès non enregistrés conservés et signalés.
+- **#22** (`app-navigation.test.mjs`, vrai `App.svelte` et vraie recherche) : une fiche encore en chargement ne remplace pas le résultat choisi ensuite.
+- **Preuve.** Sans la correction de 0.0.130, deux cas #21 échouent ; le cas #22 échoue si l’on retire l’une ou l’autre de ses deux protections. Ces tests tournent dans `node scripts/project.mjs check`, donc dans la CI. Happy DOM ne prouve pas le comportement propre à un navigateur réel (Brave compris).
+
 ## 0.0.132 — formulaire d’accès et mises à jour (#24)
 
 Refs #24, #3.

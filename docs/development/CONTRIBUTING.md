@@ -59,7 +59,7 @@ Tester des événements réels à une frontière déterministe entre calcul et �
 
 ## Vérification avant envoi
 
-`node scripts/project.mjs check` reconstruit les ressources puis exécute Svelte, Node, tests Go et vet des deux modules. `build` construit les trois cibles ; `ci` combine les deux. `node scripts/test-minimal.mjs` vérifie le parcours depuis un catalogue temporaire vide. `node scripts/check-repository.mjs` contrôle les liens locaux, les fichiers racine et les chemins interdits à la publication.
+`node scripts/project.mjs check` reconstruit les ressources puis exécute Svelte, Node, tests Go et vet des deux modules. Les tests web `web/src/*.test.mjs` peuvent afficher un vrai composant avec `web/src/render-harness.mjs` (Happy DOM, réponses synthétiques, attente bornée, nettoyage après chaque cas) ; ils ne remplacent pas un essai dans un navigateur réel. `build` construit les trois cibles ; `ci` combine les deux. `node scripts/test-minimal.mjs` vérifie le parcours depuis un catalogue temporaire vide. `node scripts/check-repository.mjs` contrôle les liens locaux, les fichiers racine et les chemins interdits à la publication.
 
 Pour une modification étroite, des tests ciblés suffisent pendant le développement ; la CI complète reste la référence avant fusion. Pour une réorganisation, faire une construction depuis une copie propre des fichiers suivis : les anciennes sorties locales peuvent masquer un oubli de chemin.
 
