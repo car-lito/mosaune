@@ -161,6 +161,24 @@ func TestAcquisitionExampleConnectorFullPath(t *testing.T) {
 	})
 
 	raw, p := cinedemoComponent(t, private)
+
+	// #27: tracking of a declared connector works from 0.0.137 only.
+	t.Run("minimum core version", func(t *testing.T) {
+		if p.Manifest.MinCore != "0.0.137" {
+			t.Fatal("minCore", p.Manifest.MinCore)
+		}
+		readme, err := os.ReadFile("../extension-kit/examples/acquisition-connector/README.md")
+		if err != nil || !strings.Contains(string(readme), "cœur minimal 0.0.137") {
+			t.Fatal("README minimum", err)
+		}
+		if _, err := packageformat.ParseExecutable(raw, "0.0.136"); err == nil {
+			t.Fatal("signed example accepted by core 0.0.136")
+		}
+		if _, err := packageformat.ParseExecutable(raw, "0.0.137"); err != nil {
+			t.Fatal("signed example refused by core 0.0.137", err)
+		}
+	})
+
 	installRecognitionExample(t, c, raw, p)
 	chooseAcquisition(t, c, p.Manifest.Module.ID, "enable", "select")
 

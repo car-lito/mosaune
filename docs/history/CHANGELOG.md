@@ -1,3 +1,10 @@
+## 0.0.138 — cœur minimal de l’exemple cinedemo (#27)
+
+Refs #27, Refs #3. Revue GPT : parcours de `cinedemo` validé sur 0.0.137, mais le manifeste annonçait un cœur minimal 0.0.135. Or le suivi d’un connecteur déclaré n’est accepté qu’à partir de 0.0.137.
+- **Exemple** : `minCore` passe à `0.0.137` dans `extension.json` et dans le README de l’exemple. Un cœur 0.0.135 ou 0.0.136 refuse désormais le paquet à l’import au lieu d’accepter un connecteur dont le suivi échouerait.
+- **Tests** (`acquisition_example_test.go`) : le manifeste et le README annoncent 0.0.137 ; le paquet signé est refusé par la validation d’un cœur 0.0.136 et accepté par celle d’un cœur 0.0.137 (même fonction que l’import serveur). Le parcours complet a passé avec le serveur en 0.0.137, puis en 0.0.138.
+- Aucun changement du code serveur hors constante de version.
+
 ## 0.0.137 — composant d’exemple signé et parcours complet (E3 lot 4c)
 
 Refs #3. Revue GPT de 4b : validée ; passer à 4c avec un composant d’exemple signé construit séparément et un service local fictif, sans changement du serveur ni d’`acquisitionconfig`.

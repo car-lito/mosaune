@@ -4,7 +4,7 @@ Cet exemple montre qu’un composant de demandes peut apporter un **nouveau conn
 
 ## Contenu
 
-- `extension.json` : manifeste du paquet (`acquisition.plan.v1`, contribution `video`, cœur minimal 0.0.135).
+- `extension.json` : manifeste du paquet (`acquisition.plan.v1`, contribution `video`, cœur minimal 0.0.137). Avant 0.0.137, le suivi d’un connecteur déclaré était refusé : un cœur plus ancien refuse donc ce paquet à l’import.
 - `source/connectors.json` : déclaration du connecteur (identifiant, libellé, type Films, modèle `film`, identifiants `tmdb`, nom de service attendu).
 - `source/settings.json` : formulaire affiché dans Réglages → Téléchargements.
 - `source/transport.json` et `source/wire.json` : routes et noms JSON propres au service (`api/demo/etat`, `oeuvres`, `file`, `numero`, `qualite`, `suivi`…). Ils diffèrent volontairement de ceux de Radarr.
@@ -26,7 +26,7 @@ Un connecteur autre que Radarr et Sonarr exige un composant signé par une clé 
 
 ## Parcours vérifié
 
-`server/acquisition_example_test.go` installe ce paquet signé et le choisit, puis :
+`server/acquisition_example_test.go` vérifie d’abord que le paquet signé est refusé par un cœur 0.0.136 et accepté à partir de 0.0.137. Il installe ensuite ce paquet et le choisit, puis :
 
 1. vérifie le formulaire et le libellé déclarés ;
 2. teste la connexion, enregistre les réglages et refuse une mauvaise clé ;
