@@ -14,5 +14,6 @@
 /capabilities/recognition/v1/testdata/legacy.wasm
 /examples/provider/module-*.wasm
 /examples/music-provider/module-*.wasm
+/examples/acquisition-connector/module.wasm
 /providers/musicbrainz/module-*.wasm
 /providers/musicbrainz/provider.wasm

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "prefix": "api/demo",
+  "timeoutSeconds": 10,
+  "maxBytes": 1048576,
+  "routes": {
+    "status": {"method": "GET", "path": "etat"},
+    "profiles": {"method": "GET", "path": "qualites"},
+    "roots": {"method": "GET", "path": "dossiers"},
+    "find": {"method": "GET", "path": "oeuvres", "query": {"tmdb": "{id}"}},
+    "lookup": {"method": "GET", "path": "catalogue", "query": {"recherche": "tmdb:{id}"}},
+    "queue": {"method": "GET", "path": "file", "query": {"page": "{page}", "taille": "100"}},
+    "create": {"method": "POST", "path": "oeuvres"},
+    "update": {"method": "PUT", "path": "oeuvres/{id}"},
+    "search": {"method": "POST", "path": "commandes"}
+  }
+}

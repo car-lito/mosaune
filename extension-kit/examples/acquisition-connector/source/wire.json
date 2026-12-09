@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "fields": {
+    "status": {"appName": "logiciel"},
+    "profile": {"id": "numero", "name": "nom"},
+    "root": {"id": "numero", "path": "chemin"},
+    "resource": {
+      "id": "numero",
+      "externalId": "tmdb",
+      "title": "titre",
+      "path": "emplacement",
+      "hasFile": "possede",
+      "monitored": "suivi",
+      "qualityProfileId": "qualite",
+      "rootFolderPath": "dossier",
+      "addOptions": "options",
+      "minimumAvailability": "sortie",
+      "movieFile": "fichier"
+    },
+    "file": {"id": "numero", "relativePath": "chemin"},
+    "queue": {"records": "elements", "totalRecords": "total"},
+    "row": {
+      "resourceId": "oeuvre",
+      "episodeId": "episode",
+      "seasonNumber": "saison",
+      "size": "taille",
+      "sizeleft": "reste",
+      "trackedDownloadStatus": "alerte"
+    },
+    "addOptions": {"searchForMovie": "chercher"},
+    "search": {"name": "action", "movieIds": "oeuvres"}
+  },
+  "commands": {"movie": "RechercherOeuvre"}
+}

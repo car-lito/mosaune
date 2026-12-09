@@ -106,7 +106,9 @@ func evidenceFloat(v any) (float64, error) {
 // Begin and the append helpers run inside the host. Only their typed Tracking
 // result may be passed to a module; full remote objects and private paths stay here.
 func (p ObservationPlan) Begin(query ObservationQuery, season int, uncertain bool, obj map[string]any) (Tracking, error) {
-	q := Tracking{Connector: query.Connector, Season: season, Uncertain: uncertain}
+	// A declared connector keeps its model in the observations (core 0.0.137):
+	// without it, its tracking would be refused as invalid.
+	q := Tracking{Connector: query.Connector, Model: query.Model, Season: season, Uncertain: uncertain}
 	if err := p.Validate(query); err != nil {
 		return q, err
 	}

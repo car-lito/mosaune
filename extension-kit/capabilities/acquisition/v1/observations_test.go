@@ -33,6 +33,25 @@ func TestObservationPlanGuards(t *testing.T) {
 	}
 }
 
+// A declared connector is tracked with its model (found by the lot 4c path).
+func TestObservationDeclaredConnectorKeepsModel(t *testing.T) {
+	query := ObservationQuery{Connector: "exempl", Model: ModelFilm, RemoteID: 7}
+	p := ObservationPlan{Version: 1, Reads: []ObservationRead{{"queue", 2}}}
+	q, err := p.Begin(query, -1, false, map[string]any{"id": 7, "hasFile": true, "monitored": true})
+	if err != nil || q.Model != ModelFilm {
+		t.Fatal("declared connector observations", q, err)
+	}
+	if total, imported := q.Counts(); total != 1 || imported != 1 {
+		t.Fatal("film counts", total, imported)
+	}
+	if more, err := q.ObserveQueue([]map[string]any{{"resourceId": 7, "size": 10, "sizeleft": 4}}, 1, 1, 2); more || err != nil {
+		t.Fatal(more, err)
+	}
+	if _, err = p.Begin(ObservationQuery{Connector: "exempl", RemoteID: 7}, -1, false, map[string]any{"id": 7}); err == nil {
+		t.Fatal("declared connector without model accepted")
+	}
+}
+
 func TestObservationPrivateProjectionAndBounds(t *testing.T) {
 	p := ObservationPlan{Version: 1, Seasons: true, Reads: []ObservationRead{{"episodes", 3}, {"queue", 2}}}
 	query := ObservationQuery{Connector: "sonarr", RemoteID: 7}

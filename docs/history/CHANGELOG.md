@@ -1,3 +1,23 @@
+## 0.0.137 — composant d’exemple signé et parcours complet (E3 lot 4c)
+
+Refs #3. Revue GPT de 4b : validée ; passer à 4c avec un composant d’exemple signé construit séparément et un service local fictif, sans changement du serveur ni d’`acquisitionconfig`.
+- **Composant d’exemple** ([`extension-kit/examples/acquisition-connector`](../../extension-kit/examples/acquisition-connector/README.md)). Il remplace en bloc le composant fourni et déclare un seul connecteur Films, `cinedemo`. Routes, noms JSON, formulaire, plan d’envoi et messages de suivi lui sont propres et diffèrent de ceux de Radarr. Il est compilé à part par `node scripts/project.mjs check` (non suivi par Git) et n’est pas installable sur un serveur réel : seule la clé officielle y est reconnue.
+- **Défaut corrigé dans le contrat `acquisition/v1`.** `ObservationPlan.Begin` ne recopiait pas le modèle du connecteur dans les observations de suivi. Le suivi d’un connecteur déclaré était donc refusé comme invalide (« invalid tracking observations »), y compris en 0.0.135–136, dont les tests s’arrêtaient à l’envoi.
+- **Aucun changement du serveur** hors constante de version, **ni d’`acquisitionconfig`**.
+- **Tests.**
+  - Serveur (`acquisition_example_test.go`), Radarr restant configuré :
+    - paquet construit séparément, refusé sans signature, puis signé avec une clé de test, installé et choisi ;
+    - formulaire et libellé déclarés ;
+    - mauvaise clé refusée sans la renvoyer, test de connexion, réglages enregistrés sans écriture vers le service ;
+    - aperçu (qualité et dossier du service), confirmation et envoi dans le dialecte du service, sans aucun nom Radarr ;
+    - suivi : téléchargement avec progression, puis import par le service ;
+    - retour au composant fourni : demande en pause, service plus contacté, réglages conservés ;
+    - Radarr jamais contacté ni modifié ; le nom `cinedemo` absent du code serveur et d’`acquisitionconfig`.
+  - Contrat : observations d’un connecteur déclaré avec leur modèle, refus sans modèle.
+  - Composant : déclaration, formulaire, transport et formats, refus d’un connecteur non déclaré, plan et suivi d’un film, réponses aux contrôles d’installation.
+  - Contre-épreuve : sans la correction du contrat, le test du parcours échoue au suivi.
+- **Limites.** Seul le modèle Films est démontré (le modèle Séries reste prouvé par Sonarr). L’état « disponible » dépend des fichiers locaux et n’est pas rejoué ici. L’en-tête d’authentification reste `X-Api-Key`.
+
 ## 0.0.136 — destination autorisée et suivi sans composant (#25, #26)
 
 Refs #25, #26, #3. Défauts relevés par la revue du lot 4b, corrigés avant le lot 4c.

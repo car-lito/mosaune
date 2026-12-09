@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "name": "Cinémathèque de démonstration",
+  "publisher": "Exemple contributeur",
+  "description": "Composant de demandes d’exemple : déclare un connecteur Films fictif, servi uniquement par les tests.",
+  "minCore": "0.0.135",
+  "module": {
+    "id": "example.acquisition.cinedemo",
+    "version": "1.0.0",
+    "capabilities": ["acquisition.plan.v1"]
+  },
+  "contributions": [{"role": "acquisition.plan.v1", "target": "video"}]
+}

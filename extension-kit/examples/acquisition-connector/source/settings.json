@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "Cinémathèque de démonstration",
+  "instructions": [
+    "Service fictif servi par les tests : aucune installation réelle n’existe sous ce nom.",
+    "Indiquez l’adresse du service et sa clé, puis testez la connexion. Ce test ne lance aucun téléchargement.",
+    "Choisissez une qualité, le dossier du service et le dossier Mosaune contenant les mêmes fichiers."
+  ],
+  "fields": [
+    {"binding": "url", "label": "Adresse de la cinémathèque", "placeholder": "http://127.0.0.1:8080", "maxLength": 2048},
+    {"binding": "key", "label": "Clé du service", "help": "Laisser vide pour conserver la clé enregistrée à cette adresse.", "maxLength": 200},
+    {"binding": "profile", "label": "Qualité"},
+    {"binding": "root", "label": "Dossier dans la cinémathèque"},
+    {"binding": "library", "label": "Dossier correspondant dans Mosaune"}
+  ]
+}
