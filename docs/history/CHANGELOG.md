@@ -1,3 +1,19 @@
+## 0.0.139 — budget commun des extensions (E3 lot 5a)
+
+Refs #3. Revue GPT : lot 4 validé, #27 clôturée ; passer au lot 5 en partant des limites existantes, couvrir plusieurs extensions simultanées et garder les seuils définitifs pour les mesures sur ARM64.
+- **Limites existantes relevées** dans [E3-AUDIT](../architecture/E3-AUDIT.md) : mémoire, durée, tailles, compilation et un appel à la fois, **par moteur**. Rien ne bornait les extensions ensemble.
+- **Budget commun** (`extension-kit/runtime/budget.go`), partagé par tous les moteurs du serveur (`server/extension_budget.go`) :
+  - moteurs vivants ;
+  - compilations et appels simultanés ;
+  - somme des plafonds de mémoire des travaux en cours (chaque travail réserve tout son plafond) ;
+  - travaux simultanés d’un même module, pour laisser de la place aux autres extensions.
+- **Sans place**, le travail attend au plus une durée bornée, puis il est refusé (`ErrBudget`, distinct de « moteur occupé »). Il n’est jamais exécuté hors budget. Un travail plus grand que le budget entier est refusé tout de suite. L’attente s’arrête aussi avec l’appelant ou la fermeture du moteur. Les réservations sont rendues dans tous les cas, et une seconde fermeture du moteur ne rend rien deux fois.
+- **Valeurs provisoires** : 32 moteurs, 8 travaux, 768 Mio, 4 travaux par module, 10 s d’attente. Elles ne servent qu’à ne pas gêner les usages actuels ; les seuils définitifs viendront des mesures sur ARM64 (5c).
+- **Tests.**
+  - Moteur : deux extensions simultanées dans le budget ; budget plein refusé après l’attente bornée ; travail en attente démarré dès qu’une place se libère ; part d’un module plafonnée sans priver une autre extension ; mémoire cumulée ; moteurs vivants et double fermeture ; attente arrêtée par l’appelant ou la fermeture ; validation des limites.
+  - Serveur : aucun moteur créé hors du budget commun (contrôle du code) ; reconnaissance et composant de demandes en parallèle, réservations rendues.
+- **Reste du lot 5** : part du cache réseau par fournisseur et outil de mesure (5b), puis seuils mesurés sur ARM64 (5c).
+
 ## 0.0.138 — cœur minimal de l’exemple cinedemo (#27)
 
 Refs #27, Refs #3. Revue GPT : parcours de `cinedemo` validé sur 0.0.137, mais le manifeste annonçait un cœur minimal 0.0.135. Or le suivi d’un connecteur déclaré n’est accepté qu’à partir de 0.0.137.

@@ -102,7 +102,7 @@ func loadFactProjector(ctx context.Context, d protocol.Descriptor, code []byte, 
 	if len(d.Capabilities) != 1 || d.Capabilities[0] != capability || len(d.Services) != 0 || len(d.Dependencies) != 0 {
 		return nil, errors.New("Contrat de catalogue incompatible.")
 	}
-	limits := runtime.DefaultLimits()
+	limits := extensionLimits()
 	limits.Modules = 1
 	if capability == "acquisition.plan.v1" {
 		limits.InputBytes = 1 << 20

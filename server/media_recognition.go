@@ -46,7 +46,7 @@ func loadMediaRecognizer(ctx context.Context, descriptor protocol.Descriptor, co
 	if len(descriptor.Capabilities) != 1 || !recognitionCapability(descriptor.Capabilities[0]) || len(descriptor.Services) != 0 || len(descriptor.Dependencies) != 0 {
 		return nil, errors.New("Contrat de reconnaissance incompatible.")
 	}
-	limits := runtime.DefaultLimits()
+	limits := extensionLimits()
 	limits.Modules = 1
 	limits.Interpreter = true
 	engine, err := runtime.New(ctx, limits)

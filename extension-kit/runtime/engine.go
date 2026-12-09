@@ -40,6 +40,10 @@ type Limits struct {
 	Timeout                                               time.Duration
 	CompileTimeout                                        time.Duration
 	CodeBytes, InputBytes, OutputBytes, LogBytes, Modules int
+	// Budget, when set by the host, is shared with its other engines: this
+	// engine counts as one live engine, and each compilation or invocation
+	// reserves a job and the whole MemoryMiB ceiling while it runs.
+	Budget *Budget
 }
 
 func DefaultLimits() Limits {
@@ -90,7 +94,22 @@ func New(ctx context.Context, l Limits) (*Engine, error) {
 	if err := l.validate(); err != nil {
 		return nil, err
 	}
+	if l.Budget != nil {
+		if err := l.Budget.acquireEngine(ctx); err != nil {
+			return nil, err
+		}
+	}
 	lifetime, cancel := context.WithCancel(ctx)
+	fail := func(vm wazero.Runtime, err error) (*Engine, error) {
+		cancel()
+		if vm != nil {
+			_ = vm.Close(context.Background())
+		}
+		if l.Budget != nil {
+			l.Budget.releaseEngine()
+		}
+		return nil, err
+	}
 	config := wazero.NewRuntimeConfig()
 	if l.Interpreter {
 		config = wazero.NewRuntimeConfigInterpreter()
@@ -98,36 +117,61 @@ func New(ctx context.Context, l Limits) (*Engine, error) {
 	config = config.WithMemoryLimitPages(l.MemoryMiB * 16).WithCloseOnContextDone(true)
 	vm := wazero.NewRuntimeWithConfig(lifetime, config)
 	if _, err := wasi_snapshot_preview1.Instantiate(lifetime, vm); err != nil {
-		cancel()
-		_ = vm.Close(context.Background())
-		return nil, err
+		return fail(vm, err)
 	}
 	e := &Engine{vm: vm, limits: l, plugins: map[string]*plugin{}, gate: make(chan struct{}, 1), ctx: lifetime, cancel: cancel}
 	if err := e.installServices(lifetime); err != nil {
-		cancel()
-		_ = vm.Close(context.Background())
-		return nil, err
+		return fail(vm, err)
 	}
 	return e, nil
 }
-func (e *Engine) acquire(ctx context.Context) error {
+
+// acquire takes this engine's single slot, then a job in the shared budget.
+// Waiting for the budget ends with the caller, with the engine, or with
+// ErrBudget after the bounded wait; the slot is then given back.
+func (e *Engine) acquire(ctx context.Context, module string) error {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	if e.closed || e.ctx.Err() != nil {
+		e.mu.Unlock()
 		return ErrUnavailable
 	}
 	if err := ctx.Err(); err != nil {
+		e.mu.Unlock()
 		return err
 	}
 	select {
 	case e.gate <- struct{}{}:
 		e.jobs.Add(1)
-		return nil
 	default:
+		e.mu.Unlock()
 		return ErrBusy
 	}
+	e.mu.Unlock()
+	if e.limits.Budget == nil {
+		return nil
+	}
+	wait, stop := context.WithCancel(ctx)
+	unhook := context.AfterFunc(e.ctx, stop)
+	err := e.limits.Budget.acquireJob(wait, module, e.limits.MemoryMiB)
+	unhook()
+	stop()
+	if err != nil {
+		<-e.gate
+		e.jobs.Done()
+		if e.ctx.Err() != nil {
+			return ErrUnavailable
+		}
+		return err
+	}
+	return nil
 }
-func (e *Engine) release() { <-e.gate; e.jobs.Done() }
+func (e *Engine) release(module string) {
+	if e.limits.Budget != nil {
+		e.limits.Budget.releaseJob(module, e.limits.MemoryMiB)
+	}
+	<-e.gate
+	e.jobs.Done()
+}
 func (e *Engine) invocation(ctx context.Context, timeout time.Duration) (context.Context, func()) {
 	call, cancel := context.WithTimeout(ctx, timeout)
 	stop := context.AfterFunc(e.ctx, cancel)
@@ -143,10 +187,10 @@ func (e *Engine) Load(ctx context.Context, d protocol.Descriptor, code []byte) e
 	if len(code) > e.limits.CodeBytes {
 		return ErrLimit
 	}
-	if err := e.acquire(ctx); err != nil {
+	if err := e.acquire(ctx, d.ID); err != nil {
 		return err
 	}
-	defer e.release()
+	defer e.release(d.ID)
 	e.mu.Lock()
 	_, exists := e.plugins[d.ID]
 	full := len(e.plugins) >= e.limits.Modules
@@ -287,10 +331,10 @@ func (e *Engine) Call(ctx context.Context, id string, request protocol.Request) 
 	if len(input) > e.limits.InputBytes {
 		return result, ErrLimit
 	}
-	if err = e.acquire(ctx); err != nil {
+	if err = e.acquire(ctx, id); err != nil {
 		return result, err
 	}
-	defer e.release()
+	defer e.release(id)
 	e.mu.Lock()
 	p := e.plugins[id]
 	if p == nil || !p.enabled || !slices.Contains(p.descriptor.Capabilities, request.Capability) {
@@ -358,7 +402,11 @@ func (e *Engine) Close() error {
 	e.cancel()
 	e.mu.Unlock()
 	e.jobs.Wait()
-	return e.vm.Close(context.Background())
+	err := e.vm.Close(context.Background())
+	if e.limits.Budget != nil {
+		e.limits.Budget.releaseEngine()
+	}
+	return err
 }
 
 type boundedWriter struct {

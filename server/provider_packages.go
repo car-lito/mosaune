@@ -82,7 +82,7 @@ func prepareProviderEngine(ctx context.Context, d protocol.Descriptor, code []by
 // prepareProviderEngineFor loads a provider module; its health check must
 // report the module version and the provider identity it is installed for.
 func prepareProviderEngineFor(ctx context.Context, provider string, d protocol.Descriptor, code []byte, health bool, savedChoices ...map[string]string) (*runtime.Engine, error) {
-	limits := runtime.DefaultLimits()
+	limits := extensionLimits()
 	limits.Modules = 1
 	limits.Timeout = 15 * time.Second
 	// An image workflow step carries one JSON reply (visual.MaxBody) to the

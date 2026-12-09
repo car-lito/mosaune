@@ -8,7 +8,7 @@ Un paquet contient exactement trois fichiers à sa racine : `extension.json`, `p
 
 Le manifeste est signé avec Ed25519 et contient le SHA-256 du programme. L’hôte vérifie la signature sur les octets exacts du manifeste avant son interprétation, puis vérifie les déclarations et l’empreinte du Wasm avant toute compilation. La clé publique reconnue est `resources/provider-package-key.pub`. Elle correspond à une clé de développement propre à ce projet, pas à une identité vérifiée par un service extérieur.
 
-La signature autorise des mises à jour provenant de cette clé ; elle n’est pas une preuve d’absence de bogue. Les paquets signés par d’autres clés restent refusés. Les budgets globaux de compilation et de processus doivent encore être renforcés et mesurés sur ARM avant l’ouverture au code communautaire non fiable. Les plafonds actuels de mémoire linéaire ne représentent pas la consommation totale du processus.
+La signature autorise des mises à jour provenant de cette clé ; elle n’est pas une preuve d’absence de bogue. Les paquets signés par d’autres clés restent refusés. Un budget commun à toutes les extensions existe depuis 0.0.139 (moteurs, travaux simultanés, mémoire réservée, part d’un module). Ses seuils restent provisoires et doivent être mesurés sur ARM avant l’ouverture au code communautaire non fiable. Les plafonds actuels de mémoire linéaire ne représentent pas la consommation totale du processus.
 
 ## Contrat du pilote
 

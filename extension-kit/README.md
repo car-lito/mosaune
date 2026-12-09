@@ -138,11 +138,13 @@ Pour les extensions plus importantes, on distinguera leurs calculs privés, leur
 | Message entrant | 64 Kio |
 | Réponse / diagnostics | 256 Kio / 8 Kio |
 
+**Budget commun (`runtime.Budget`).** Ces limites valent pour un moteur. Un hôte peut en plus partager un budget entre tous ses moteurs. Ce budget plafonne les moteurs vivants, les chargements et invocations simultanés, la somme des plafonds de mémoire des travaux en cours et la part d’un même module. Sans place, le travail attend au plus une durée bornée, puis il est refusé (`ErrBudget`). Le laboratoire n’en utilise pas. Le serveur Mosaune en applique un à tous ses moteurs, avec des valeurs provisoires en attendant les mesures sur ARM64 ([E3-AUDIT](../docs/architecture/E3-AUDIT.md), lot 5).
+
 Les limites sont choisies par l’hôte, pas augmentées par le manifeste. Le module commence désactivé. Chaque demande utilise une nouvelle instance ; un compteur global de l’extension ne persiste donc pas entre deux appels. Une mémoire durable nécessitera un service de stockage explicite. Désactiver annule la génération en cours ; une réactivation ne valide pas une ancienne réponse annulée.
 
 Aucun dossier, environnement du processus, argument personnel ou socket n’est fourni au module. Les imports hors WASI sont refusés sauf `mosaune_services_v1.read`, dont chaque service doit être autorisé par l’hôte pour l’invocation. Les imports socket restent refusés. Le laboratoire fictif ne reçoit aucun service ; le pilote TMDB reçoit seulement sa recherche contrôlée. Les tests utilisent des fichiers sentinelles temporaires pour vérifier les refus d’accès.
 
-**La limite de 64 Mio ne borne pas toute la mémoire du processus.** Compilation, code machine, piles, tables et allocations du moteur ont aussi un coût. Un délai d’exécution n’est pas un quota de CPU global. Ce prototype n’est pas encore un installateur de code communautaire inconnu : les budgets du compilateur et du processus, les imports autorisés en détail et les comportements sur Pi doivent encore être évalués. Le lanceur fourni n’accepte que l’exemple embarqué.
+**La limite de 64 Mio ne borne pas toute la mémoire du processus.** Compilation, code machine, piles, tables et allocations du moteur ont aussi un coût. Un délai d’exécution n’est pas un quota de CPU global. Le budget commun réserve des plafonds de mémoire linéaire, pas la mémoire réelle du processus. Ce prototype n’est pas encore un installateur de code communautaire inconnu : les seuils du budget, le coût du compilateur et du processus, les imports autorisés en détail et les comportements sur Pi doivent encore être mesurés. Le lanceur fourni n’accepte que l’exemple embarqué.
 
 ## Mesures Windows
 

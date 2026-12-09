@@ -20,7 +20,7 @@ func loadAudioTags(ctx context.Context, d protocol.Descriptor, code []byte) (*au
 	if len(d.Capabilities) != 1 || d.Capabilities[0] != tags.Capability || len(d.Dependencies) != 0 || len(d.Services) != 1 || d.Services[0].Name != tags.Service || len(d.Services[0].Operations) != 1 || d.Services[0].Operations[0] != "range" {
 		return nil, errors.New("Contrat d’informations musicales incompatible.")
 	}
-	limits := runtime.DefaultLimits()
+	limits := extensionLimits()
 	limits.Modules = 1
 	limits.Interpreter = true
 	limits.MemoryMiB = 128

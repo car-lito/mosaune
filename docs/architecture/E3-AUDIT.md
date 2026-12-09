@@ -24,7 +24,7 @@ Ce document relève l’existant et propose un découpage. Les lots sont des pro
 | `extension-kit/acquisitionconfig` (`connectors`) et `acquisition_arr.go` | Connecteurs Radarr/Sonarr fixés par l’hôte ; transport HTTP natif dédié. | Un connecteur tiers est impossible sans modifier le noyau. |
 | `provider_authorizations.go`, `provider_tmdb_authorizations.go` | Autorisations réseau rattachées aux fournisseurs connus. | Pas d’attribution générique par source déclarée. |
 | Imports de composants médias | Format local **sans signature** ; seule réserve : préfixe `mosaune.*`. | Confiance des éditeurs à définir. |
-| Limites | Bornes par moteur et par appel. Pas de budget global (moteurs simultanés, mémoire totale, cache ou stockage par extension). | Exigé par E3. |
+| Limites | Bornes par moteur et par appel. Pas de budget global (moteurs simultanés, mémoire totale, cache ou stockage par extension). | Exigé par E3. Budget commun d’exécution en 0.0.139 (lot 5a). |
 | Stockage privé et migrations | Pas de stockage privé par extension. Les mises à jour de composants fournis passent par des migrations écrites dans l’hôte (34–53), une par composant. | Une extension externe ne peut ni stocker ses données ni faire évoluer leur format. |
 
 ## Lots proposés
@@ -208,7 +208,33 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - Revue GPT de 4a (#3) : passer à 4b ; brancher écrans et routes sur les connecteurs déclarés par le composant actif, garder le choix explicite de l’administrateur avec au plus un connecteur actif par type, vérifier qu’un identifiant absent de la déclaration active ne permet ni de lire ni de modifier les réglages.
   - **0.0.135 (4b) :** déclaration lue à chaque session, signature revérifiée depuis l’archive installée ; liste de l’hôte retirée d’`acquisitionconfig` ; routes limitées aux connecteurs déclarés (404 sinon) ; connecteur d’un type = le seul déclaré activé par l’administrateur, seconde activation refusée, aucun remplacement implicite ; espace d’identifiants, nom de service et libellé lus dans la déclaration ; aperçu nommant un connecteur déclaré ; retrait effaçant aussi les réglages des connecteurs déclarés ; signature vérifiée par l’annulation d’archive de famille.
   - Revue GPT de 4b (#3) : validée ; #25 et #26 corrigées en 0.0.136 et clôturées.
-  - **0.0.137 (4c) :** [composant d’exemple](../../extension-kit/examples/acquisition-connector/README.md) construit séparément, déclarant le connecteur Films `cinedemo` avec ses propres routes, noms JSON, formulaire et messages ; signé avec une clé de test, refusé sans signature. Parcours complet avec un service fictif local : formulaire, test de connexion, réglages, aperçu, envoi, suivi (téléchargement puis import) et retour au composant fourni (demande en pause, réglages conservés). Aucun changement du serveur (hors version) ni d’`acquisitionconfig`. Le parcours a révélé un défaut du contrat : les observations de suivi perdaient le modèle d’un connecteur déclaré, dont le suivi était refusé ; corrigé dans `acquisition/v1`. En attente de la revue GPT (#3).
+  - **0.0.137 (4c) :** [composant d’exemple](../../extension-kit/examples/acquisition-connector/README.md) construit séparément, déclarant le connecteur Films `cinedemo` avec ses propres routes, noms JSON, formulaire et messages ; signé avec une clé de test, refusé sans signature. Parcours complet avec un service fictif local : formulaire, test de connexion, réglages, aperçu, envoi, suivi (téléchargement puis import) et retour au composant fourni (demande en pause, réglages conservés). Aucun changement du serveur (hors version) ni d’`acquisitionconfig`. Le parcours a révélé un défaut du contrat : les observations de suivi perdaient le modèle d’un connecteur déclaré, dont le suivi était refusé ; corrigé dans `acquisition/v1`.
+  - **0.0.138 :** cœur minimal de l’exemple relevé à 0.0.137 (#27).
+  - Revue GPT (9 décembre 2026) : lot 4 validé, #27 clôturée.
+
+- **Lot 5 — limites de ressources des extensions (préparation, 9 décembre 2026, base 0.0.138).**
+
+  **Limites déjà appliquées.** Chaque composant WASI tourne dans son propre moteur (`extension-kit/runtime`) :
+
+  | Limite | Valeur par défaut | Écarts fixés par l’hôte |
+  |---|---|---|
+  | Mémoire linéaire par appel | 64 Mio (16 à 256 permis) | Informations musicales : 128 Mio |
+  | Durée d’un appel | 2 s | Demandes : 8 s ; expérience de fiche : 10 s ; catalogues et résultats musicaux : 4 s ; informations musicales : 10 s ; fournisseurs : 15 s (3 s pour le test de démarrage) |
+  | Compilation | 15 s | — |
+  | Code, entrée, sortie, journal | 8 Mio, 64 Kio, 256 Kio, 8 Kio | Entrées et sorties élargies (jusqu’à 1 Mio, 12 Mio pour les informations musicales) selon le contrat |
+  | Modules par moteur | 4 | 1 dans le serveur |
+  | Appels simultanés par moteur | 1 (sinon « occupé ») | — |
+  | Réseau (fournisseurs) | Délais, tailles, cadence et cache déclarés par source, bornés par le profil de transport | Cache commun de 16 Mio pour tous les fournisseurs |
+
+  **Ce qui manquait.** Rien ne bornait ce que les extensions font **ensemble**. Les composants de demandes, fiches, catalogues et reconnaissance créent un moteur par opération ; les fournisseurs gardent le leur. Plusieurs pages ouvertes, une analyse et des fournisseurs lents pouvaient donc cumuler sans limite moteurs, appels et mémoire réservée. Un seul composant très sollicité pouvait aussi occuper toute la place. Le cache réseau commun peut être rempli par un seul fournisseur.
+
+  **Découpage.**
+  - **5a — budget commun d’exécution.** Un budget partagé par tous les moteurs du serveur borne : les moteurs vivants, les compilations et appels simultanés, la somme des plafonds de mémoire des appels en cours (chaque appel réserve tout son plafond, pas ce qu’il utilise), et la part d’un même module. Un travail sans place attend au plus une durée bornée, puis il est refusé explicitement (`ErrBudget`), jamais exécuté hors budget ni mis en file sans limite. L’attente s’arrête aussi avec l’appelant, la désactivation ou la fermeture du moteur. Valeurs **provisoires**, choisies pour ne pas gêner les usages actuels.
+  - **5b — cache et outil de mesure.** Part maximale du cache réseau par fournisseur, à l’intérieur du plafond commun. Mode de mesure du laboratoire (`extension-kit/cmd/lab`) avec plusieurs extensions simultanées, pour relever mémoire du processus, temps de compilation et d’appel.
+  - **5c — seuils définitifs.** Mesures sur ARM64 (Pi 5) avec l’outil de 5b, puis valeurs fixées et documentées. Le stockage par extension relève du lot 6, qui fixera son quota.
+
+  **Avancement :**
+  - **0.0.139 (5a) :** `runtime.Budget`, partagé par tous les moteurs du serveur (`server/extension_budget.go`). Valeurs provisoires : 32 moteurs vivants, 8 travaux simultanés, 768 Mio de plafonds cumulés, 4 travaux par module, attente maximale de 10 s. Un test vérifie qu’aucun moteur du serveur n’est créé hors de ce budget. Détails et tests dans le [CHANGELOG](../history/CHANGELOG.md).
 
 ## Décisions du propriétaire (30 novembre 2026)
 
