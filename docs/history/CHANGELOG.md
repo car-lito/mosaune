@@ -1,3 +1,13 @@
+## 0.0.136 — destination autorisée et suivi sans composant (#25, #26)
+
+Refs #25, #26, #3. Défauts relevés par la revue du lot 4b, corrigés avant le lot 4c.
+- **#25 — droit vérifié sur la destination réellement utilisée.** La route commune à l’aperçu et à l’envoi prend le verrou des demandes avant de lire la destination ; les modifications de réglages et la pause prennent ce même verrou, et un changement de composant annule la session. La destination (connecteur actif et ses réglages) est lue une seule fois : cet instantané est autorisé (droit de demande sur sa bibliothèque, refus générique sinon), puis prévisualisé, confirmé et envoyé sans relecture. Aucun service n’est contacté et aucun détail de destination n’est renvoyé avant cette vérification.
+- **#26 — suivi en pause quand le composant est désactivé.** Sans déclaration active (composant désactivé, absent ou refusé), le suivi met en pause les demandes à vérifier avant toute lecture des réglages du connecteur et tout appel au service ; la demande est conservée et son suivi reprend à la réactivation, sans nouvel envoi. Un cycle interrompu (annulation, délai) ne change rien ; un composant désactivé pendant un cycle met en pause la demande en cours de suivi, dans son état d’avant.
+- **Tests** (`acquisition_issues_test.go`) :
+  - #25 : compte autorisé sur un seul dossier, destination déplacée par l’administrateur vers un autre dossier : aperçu et envoi refusés (403 générique, sans nom ni chemin) sans appel au service ; un aperçu préparé sur l’instantané autorisé décrit ce dossier, jamais le nouveau, et sa confirmation ne permet pas d’envoyer vers le nouveau.
+  - #26 : demande envoyée, cycle annulé sans effet, composant désactivé avec des réglages rendus illisibles : demande en pause, aucun appel au service ; composant réactivé : suivi repris, aucun second envoi, la même demande est renvoyée par la route.
+  - Contre-épreuves : avec une relecture des réglages dans l’aperçu ou sans le contrôle de droit de la route, le test #25 échoue ; sur le code de 0.0.135, le test #26 échoue (demande non mise en pause).
+
 ## 0.0.135 — écrans et routes sur les connecteurs déclarés (E3 lot 4b)
 
 Refs #3. Revue GPT de 4a (#3) : brancher écrans et routes sur la déclaration du composant actif, garder le choix explicite de l’administrateur avec au plus un connecteur actif par type, refuser la lecture et l’écriture des réglages d’un connecteur non déclaré.

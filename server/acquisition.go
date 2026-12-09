@@ -133,65 +133,54 @@ type requestPreview struct {
 	Confirmation string `json:"confirmation"`
 }
 
-// previewRequest runs within a session. The host checks that the active
-// connector serves this kind and bounds the input; which kinds take a season
-// is the acquisition component's rule (PreviewQuery.Validate, enforced by the
-// component's "plan" operation).
-func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestPreview, arrConfig, arrObject, discoveryWork, int, error) {
+// previewRequest runs within the caller's session and requestMu (#25): cfg is
+// the one snapshot of the active connector the caller resolved and authorized,
+// used unchanged for the preview, the confirmation and the submission; it is
+// never read again here. Which kinds take a season is the acquisition
+// component's rule (PreviewQuery.Validate, enforced by its "plan" operation).
+func (c *catalog) previewRequest(ctx context.Context, in requestInput, w discoveryWork, d policy.ConnectorDeclaration, cfg arrConfig) (requestPreview, arrConfig, arrObject, int, error) {
 	var p requestPreview
-	var cfg arrConfig
 	var obj arrObject
 	var external int
-	w, err := c.work(ctx, in.WorkID)
-	if err != nil || in.Season < -1 || in.Season > 1000 {
-		return p, cfg, obj, w, 0, errors.New("Œuvre ou saison invalide.")
+	if in.Season < -1 || in.Season > 1000 || cfg.ID != d.ID {
+		return p, cfg, obj, 0, errors.New("Œuvre ou saison invalide.")
 	}
 	probe := arrClient{arrConfig{owner: c}}
-	ctx, done, err := probe.openSession(ctx)
-	if err != nil {
-		return p, cfg, obj, w, 0, err
-	}
-	defer done()
-	d, _, err := c.activeConnector(ctx, w.Kind)
-	if err != nil {
-		return p, cfg, obj, w, 0, err
+	if s, ok := ctx.Value(acquisitionSessionKey{}).(*acquisitionSession); !ok || s.owner != c {
+		return p, cfg, obj, 0, errors.New("Session de demandes absente.")
 	}
 	query := previewQuery(d, in.Season)
 	plan, err := probe.previewPlan(ctx, query)
 	if err != nil {
-		return p, cfg, obj, w, 0, err
+		return p, cfg, obj, 0, err
 	}
 	if plan.Connector != d.ID {
-		return p, cfg, obj, w, 0, errors.New("Le composant de demandes propose un autre connecteur que celui activé.")
-	}
-	cfg, err = c.arrConfig(ctx, d.ID)
-	if err != nil {
-		return p, cfg, obj, w, 0, err
+		return p, cfg, obj, 0, errors.New("Le composant de demandes propose un autre connecteur que celui activé.")
 	}
 	if !cfg.Enabled || !cfg.Configured {
-		return p, cfg, obj, w, 0, errors.New("Activez ce service dans Réglages → Téléchargements.")
+		return p, cfg, obj, 0, errors.New("Activez ce service dans Réglages → Téléchargements.")
 	}
 	l, err := c.requestLibrary(ctx, cfg, d.Kind)
 	if err != nil {
-		return p, cfg, obj, w, 0, err
+		return p, cfg, obj, 0, err
 	}
 	resolver, ok := c.provider(w.Metadata.Provider).(MetadataIdentifierProvider)
 	if !ok {
-		return p, cfg, obj, w, 0, errors.New("Ce fournisseur ne fournit pas encore les identifiants nécessaires aux demandes.")
+		return p, cfg, obj, 0, errors.New("Ce fournisseur ne fournit pas encore les identifiants nécessaires aux demandes.")
 	}
 	external, err = acquisitionIdentifierIn(ctx, resolver, c.credential(ctx, w.Metadata.Provider), d.Identifiers, w.Kind, w.Metadata.ProviderID)
 	if err != nil {
-		return p, cfg, obj, w, 0, err
+		return p, cfg, obj, 0, err
 	}
 	client := arrClient{cfg}
 	cfg.planChecksum = ctx.Value(acquisitionSessionKey{}).(*acquisitionSession).checksum
 	obj, opt, existing, err := client.previewResource(ctx, query, plan, external)
 	if err != nil {
-		return p, cfg, obj, w, 0, err
+		return p, cfg, obj, 0, err
 	}
 	destination, err := plan.Project(query, existing, policy.Bindings{Root: cfg.Root, Profile: cfg.Profile}, obj, opt.Profiles)
 	if err != nil {
-		return p, cfg, obj, w, 0, err
+		return p, cfg, obj, 0, err
 	}
 	p = requestPreview{Title: w.Metadata.Title, Connector: cfg.ID, Root: destination.Root, Profile: destination.Profile, Library: l.Name, Existing: existing, Seasons: destination.Seasons}
 	// The confirmation describes the exact destination and scope. Re-read before
@@ -199,7 +188,7 @@ func (c *catalog) previewRequest(ctx context.Context, in requestInput) (requestP
 	b, _ := json.Marshal([]any{cfg, cfg.revision, cfg.planChecksum, in.WorkID, in.Season, external, number(obj["id"]), p})
 	sum := sha256.Sum256(b)
 	p.Confirmation = hex.EncodeToString(sum[:])
-	return p, cfg, obj, w, external, nil
+	return p, cfg, obj, external, nil
 }
 func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 	guard := func(w http.ResponseWriter, r *http.Request) bool {
@@ -386,15 +375,25 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				problem(w, 404, "Œuvre inconnue.")
 				return
 			}
-			// The destination is the folder of the connector the administrator
-			// enabled for this kind, within the declaration of the active component.
-			// Only an administrator learns why no connector serves this kind;
-			// any other account gets the permission refusal, as before.
+			// #25: requestMu is taken before the destination is read, so settings
+			// changes (which take it too) cannot happen between the permission
+			// check and its use. The destination is read once: the folder of the
+			// connector the administrator enabled for this kind, within the
+			// declaration of the active component; the same snapshot is checked,
+			// previewed, confirmed and submitted. Component changes cancel the
+			// session. Only an administrator learns why no connector serves this
+			// kind; any other account gets the permission refusal.
+			if !c.requestMu.TryLock() {
+				problem(w, 409, "Une demande ou une vérification est en cours. Réessayez dans un instant.")
+				return
+			}
+			defer c.requestMu.Unlock()
 			ctx, done, err := (arrClient{arrConfig{owner: c}}).openSession(r.Context())
 			defer done()
+			var connector policy.ConnectorDeclaration
 			var dest arrConfig
 			if err == nil {
-				_, dest, err = c.activeConnector(ctx, work.Kind)
+				connector, dest, err = c.activeConnector(ctx, work.Kind)
 			}
 			if err != nil {
 				if u := viewer(ctx); u != nil && u.Admin {
@@ -408,11 +407,6 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				problem(w, 403, "Votre compte ne peut pas demander un téléchargement dans cette bibliothèque.")
 				return
 			}
-			if !c.requestMu.TryLock() {
-				problem(w, 409, "Une demande ou une vérification est en cours. Réessayez dans un instant.")
-				return
-			}
-			defer c.requestMu.Unlock()
 			all, err := c.requests(r.Context())
 			if err != nil {
 				problem(w, 500, "Demandes indisponibles.")
@@ -432,7 +426,7 @@ func acquisitionRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 				problem(w, 409, "La limite de 1 000 demandes de ce prototype est atteinte.")
 				return
 			}
-			p, cfg, obj, work, external, err := c.previewRequest(ctx, in)
+			p, cfg, obj, external, err := c.previewRequest(ctx, in, work, connector, dest)
 			if err != nil {
 				problem(w, 400, err.Error())
 				return
@@ -510,10 +504,27 @@ func (c *catalog) syncRequests(ctx context.Context, allowed func(string) bool, f
 	// Old requests rotate with new ones. A per-cycle deadline bounds remote work.
 	// One session per cycle, opened for the first request due: its component
 	// declares the connectors that may still be followed.
+	//
+	// #26: without an active declaration (component disabled, absent or
+	// refused), due requests are paused before any connector setting is read
+	// or any service is called; they are kept, and the next cycle with an
+	// active component resumes tracking (tracking never submits again). An
+	// interrupted cycle (cancellation, deadline) changes nothing, whereas a
+	// component disabled during the cycle pauses the request being tracked.
+	cycle := ctx
+	pause := func(v acquisitionRequest, message string) {
+		v.State, v.Message = "paused", message
+		_ = c.saveRequest(cycle, v)
+	}
+	const componentPaused = "Suivi en pause : le composant de demandes est désactivé, absent ou refusé. Il reprendra à sa réactivation ; les téléchargements déjà envoyés continuent dans le service."
 	var session *acquisitionSession
+	var unavailable error
 	for i := len(all) - 1; i >= 0; i-- {
 		v := all[i]
-		if !allowed(v.Kind) || ctx.Err() != nil {
+		if cycle.Err() != nil {
+			return
+		}
+		if !allowed(v.Kind) {
 			continue
 		}
 		interval := 45 * time.Second
@@ -523,22 +534,31 @@ func (c *catalog) syncRequests(ctx context.Context, allowed func(string) bool, f
 		if !force && time.Since(time.Unix(v.Updated, 0)) < interval {
 			continue
 		}
-		if session == nil {
-			sessionCtx, done, err := (arrClient{arrConfig{owner: c}}).openSession(ctx)
-			if err == nil {
+		if session == nil && unavailable == nil {
+			sessionCtx, done, err := (arrClient{arrConfig{owner: c}}).openSession(cycle)
+			if err != nil {
+				if cycle.Err() != nil {
+					return
+				}
+				unavailable = err
+			} else {
 				defer done()
 				ctx = sessionCtx
 				session = ctx.Value(acquisitionSessionKey{}).(*acquisitionSession)
 			}
 		}
-		if session != nil {
-			if d, ok := session.declared(v.Connector); !ok || d.Kind != v.Kind {
-				v.State = "paused"
-				v.Message = "Suivi en pause : ce connecteur n’est plus déclaré par le composant de demandes actif. Les téléchargements déjà envoyés continuent dans le service."
-				_ = c.saveRequest(ctx, v)
-				continue
-			}
+		if unavailable != nil || errors.Is(context.Cause(ctx), errRecognitionUnavailable) {
+			pause(v, componentPaused)
+			continue
 		}
+		if ctx.Err() != nil {
+			return
+		}
+		if d, ok := session.declared(v.Connector); !ok || d.Kind != v.Kind {
+			pause(v, "Suivi en pause : ce connecteur n’est plus déclaré par le composant de demandes actif. Les téléchargements déjà envoyés continuent dans le service.")
+			continue
+		}
+		original := v
 		cfg, err := c.arrConfig(ctx, v.Connector)
 		if err != nil {
 			continue
@@ -550,6 +570,14 @@ func (c *catalog) syncRequests(ctx context.Context, allowed func(string) bool, f
 			continue
 		}
 		err = c.syncRequest(ctx, cfg, &v, allowed)
+		if err != nil && ctx.Err() != nil {
+			// Interrupted while tracking: a disabled component pauses the
+			// request as it was; a cancelled cycle leaves it unchanged.
+			if errors.Is(context.Cause(ctx), errRecognitionUnavailable) {
+				pause(original, componentPaused)
+			}
+			continue
+		}
 		if err != nil {
 			v.Message = err.Error()
 			if v.Uncertain {
