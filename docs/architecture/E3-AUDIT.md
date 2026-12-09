@@ -235,6 +235,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
 
   **Avancement :**
   - **0.0.139 (5a) :** `runtime.Budget`, partagé par tous les moteurs du serveur (`server/extension_budget.go`). Valeurs provisoires : 32 moteurs vivants, 8 travaux simultanés, 768 Mio de plafonds cumulés, 4 travaux par module, attente maximale de 10 s. Un test vérifie qu’aucun moteur du serveur n’est créé hors de ce budget. Détails et tests dans le [CHANGELOG](../history/CHANGELOG.md).
+  - **0.0.140 (revue de 5a, #28 et #29) :** un appel est lié à la génération de son module avant d’attendre, donc une désactivation l’annule même après une réactivation immédiate. Le démarrage d’un moteur attend au plus la durée de la requête ; le moteur démarré garde sa propre durée de vie. Une saturation est rapportée comme temporaire (503, `Retry-After`, « Réessayez ») et ne compte pas comme un échec dans la file d’identification ; les vrais défauts gardent le diagnostic du paquet.
 
 ## Décisions du propriétaire (30 novembre 2026)
 

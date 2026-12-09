@@ -139,6 +139,9 @@ func (p *tmdbProvider) catalogueExtension(ctx context.Context, secret, op string
 	if serviceErr != nil {
 		return videocatalog.Result{}, serviceErr
 	}
+	if errors.Is(err, runtime.ErrBudget) {
+		return videocatalog.Result{}, errExtensionsBusy
+	}
 	if err != nil || result.Response.Error != nil {
 		return videocatalog.Result{}, errors.New("Cette fonction nécessite le module TMDB 0.5.0 ou supérieur en état de fonctionner. Mettez-le à jour dans Extensions. Aucun autre moteur n’a été utilisé.")
 	}

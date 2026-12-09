@@ -345,7 +345,7 @@ func discoveryRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		}
 		page, err := dp.Discover(ctx, c.credential(ctx, input.Provider), q)
 		if err != nil {
-			problem(w, 502, err.Error())
+			providerProblem(w, err)
 			return
 		}
 		items, err := c.items(ctx)

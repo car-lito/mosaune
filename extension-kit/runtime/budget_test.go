@@ -282,3 +282,112 @@ func TestBudgetWaitEndsWithCallerOrEngine(t *testing.T) {
 	_ = stop()
 	idle(t, b, 1)
 }
+
+// #28: a call waiting for the shared budget is bound to the module generation
+// it was admitted for. Disable or Unload ends the wait at once; enabling the
+// module again does not revive the old call, while a new call succeeds as
+// soon as room is given back.
+func TestBudgetWaitEndsWithModuleGeneration(t *testing.T) {
+	b := budget(t, BudgetLimits{Engines: 4, Jobs: 1, MemoryMiB: 512, ModuleJobs: 1, Wait: 10 * time.Second})
+	a := engine(t, budgeted(t, b))
+	probe(t, a)
+	waiting := demoEngine(t, budgeted(t, b))
+	id := demo.Descriptor().ID
+	started := func(t *testing.T) chan error {
+		result := make(chan error, 1)
+		go func() { result <- search(waiting) }()
+		time.Sleep(50 * time.Millisecond)
+		select {
+		case err := <-result:
+			t.Fatal("ran outside the budget", err)
+		default:
+		}
+		return result
+	}
+	ended := func(t *testing.T, result chan error, what string) error {
+		t.Helper()
+		select {
+		case err := <-result:
+			return err
+		case <-time.After(time.Second):
+			t.Fatal(what, "did not end the wait")
+			return nil
+		}
+	}
+	stop := hold(t, a, b)
+
+	t.Run("disable then enable again", func(t *testing.T) {
+		old := started(t)
+		if err := waiting.Disable(id); err != nil {
+			t.Fatal(err)
+		}
+		if err := waiting.Enable(id); err != nil {
+			t.Fatal(err)
+		}
+		if err := ended(t, old, "disable"); !errors.Is(err, ErrUnavailable) {
+			t.Fatal("old call revived by the new generation", err)
+		}
+		fresh := started(t)
+		if err := stop(); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		if err := ended(t, fresh, "freed room"); err != nil {
+			t.Fatal("new call after re-enabling", err)
+		}
+		idle(t, b, 2)
+	})
+
+	t.Run("unload", func(t *testing.T) {
+		stop := hold(t, a, b)
+		old := started(t)
+		unloaded := make(chan error, 1)
+		go func() { unloaded <- waiting.Unload(id) }()
+		if err := ended(t, old, "unload"); !errors.Is(err, ErrUnavailable) {
+			t.Fatal("unloaded module", err)
+		}
+		select {
+		case err := <-unloaded:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("unload waited for the budget")
+		}
+		_ = stop()
+		idle(t, b, 2)
+	})
+}
+
+// #29: admission waits only as long as the request; once started, the engine
+// keeps its own lifetime after the request ends.
+func TestBudgetAdmissionFollowsTheRequest(t *testing.T) {
+	b := budget(t, BudgetLimits{Engines: 1, Jobs: 2, MemoryMiB: 512, ModuleJobs: 2, Wait: 10 * time.Second})
+	first := engine(t, budgeted(t, b))
+	request, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := NewWithLifetime(request, context.Background(), budgeted(t, b)); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > time.Second {
+		t.Fatal("admission ignored the request deadline", err, time.Since(start))
+	}
+	idle(t, b, 1)
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request, cancel = context.WithCancel(context.Background())
+	e, err := NewWithLifetime(request, context.Background(), budgeted(t, b))
+	if err != nil {
+		t.Fatal("room given back", err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	cancel()
+	d := demo.Descriptor()
+	if err := e.Load(context.Background(), d, demo.Code); err != nil {
+		t.Fatal("engine ended with the request", err)
+	}
+	if err := e.Enable(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := search(e); err != nil {
+		t.Fatal(err)
+	}
+}

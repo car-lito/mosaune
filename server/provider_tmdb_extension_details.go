@@ -54,7 +54,7 @@ func (p *tmdbProvider) activeDetails(ctx context.Context, secret string, s Metad
 		return Metadata{}, requiredErr
 	}
 	if err != nil {
-		return Metadata{}, errors.New("Fiche interrompue ou module TMDB indisponible. Réessayez ou désactivez le module dans Extensions.")
+		return Metadata{}, extensionFailure(ctx, err, errors.New("Fiche interrompue ou module TMDB indisponible. Réessayez ou désactivez le module dans Extensions."))
 	}
 	if out.Response.Error != nil {
 		return Metadata{}, errors.New("Le module TMDB n’a pas pu préparer cette fiche.")

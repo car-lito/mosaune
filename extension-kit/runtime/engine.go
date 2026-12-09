@@ -91,15 +91,22 @@ type Result struct {
 }
 
 func New(ctx context.Context, l Limits) (*Engine, error) {
+	return NewWithLifetime(ctx, ctx, l)
+}
+
+// NewWithLifetime waits for a budget slot while admission lasts (a request
+// that ends stops the wait), but the engine itself lives until lifetime ends
+// or Close: a long-lived engine started for one request outlives it.
+func NewWithLifetime(admission, parent context.Context, l Limits) (*Engine, error) {
 	if err := l.validate(); err != nil {
 		return nil, err
 	}
 	if l.Budget != nil {
-		if err := l.Budget.acquireEngine(ctx); err != nil {
+		if err := l.Budget.acquireEngine(admission); err != nil {
 			return nil, err
 		}
 	}
-	lifetime, cancel := context.WithCancel(ctx)
+	lifetime, cancel := context.WithCancel(parent)
 	fail := func(vm wazero.Runtime, err error) (*Engine, error) {
 		cancel()
 		if vm != nil {
@@ -127,9 +134,10 @@ func New(ctx context.Context, l Limits) (*Engine, error) {
 }
 
 // acquire takes this engine's single slot, then a job in the shared budget.
-// Waiting for the budget ends with the caller, with the engine, or with
-// ErrBudget after the bounded wait; the slot is then given back.
-func (e *Engine) acquire(ctx context.Context, module string) error {
+// Waiting for the budget ends with the caller, with the engine, with the
+// module generation the call is bound to (Disable or Unload; nil for Load) or
+// with ErrBudget after the bounded wait; the slot is then given back.
+func (e *Engine) acquire(ctx context.Context, module string, generation context.Context) error {
 	e.mu.Lock()
 	if e.closed || e.ctx.Err() != nil {
 		e.mu.Unlock()
@@ -152,13 +160,18 @@ func (e *Engine) acquire(ctx context.Context, module string) error {
 	}
 	wait, stop := context.WithCancel(ctx)
 	unhook := context.AfterFunc(e.ctx, stop)
+	unhookGeneration := func() bool { return true }
+	if generation != nil {
+		unhookGeneration = context.AfterFunc(generation, stop)
+	}
 	err := e.limits.Budget.acquireJob(wait, module, e.limits.MemoryMiB)
 	unhook()
+	unhookGeneration()
 	stop()
 	if err != nil {
 		<-e.gate
 		e.jobs.Done()
-		if e.ctx.Err() != nil {
+		if e.ctx.Err() != nil || (generation != nil && generation.Err() != nil) {
 			return ErrUnavailable
 		}
 		return err
@@ -172,6 +185,24 @@ func (e *Engine) release(module string) {
 	<-e.gate
 	e.jobs.Done()
 }
+
+type runTimeoutKey struct{}
+
+// WithRunTimeout shortens the execution timeout of calls made with ctx. It is
+// a host choice that starts once the call is admitted (after any wait for the
+// shared budget), so a full budget is not mistaken for a slow module; it never
+// extends Limits.Timeout.
+func WithRunTimeout(ctx context.Context, timeout time.Duration) context.Context {
+	return context.WithValue(ctx, runTimeoutKey{}, timeout)
+}
+
+func (e *Engine) runTimeout(ctx context.Context) time.Duration {
+	if d, ok := ctx.Value(runTimeoutKey{}).(time.Duration); ok && d > 0 && d < e.limits.Timeout {
+		return d
+	}
+	return e.limits.Timeout
+}
+
 func (e *Engine) invocation(ctx context.Context, timeout time.Duration) (context.Context, func()) {
 	call, cancel := context.WithTimeout(ctx, timeout)
 	stop := context.AfterFunc(e.ctx, cancel)
@@ -187,7 +218,7 @@ func (e *Engine) Load(ctx context.Context, d protocol.Descriptor, code []byte) e
 	if len(code) > e.limits.CodeBytes {
 		return ErrLimit
 	}
-	if err := e.acquire(ctx, d.ID); err != nil {
+	if err := e.acquire(ctx, d.ID, nil); err != nil {
 		return err
 	}
 	defer e.release(d.ID)
@@ -331,10 +362,9 @@ func (e *Engine) Call(ctx context.Context, id string, request protocol.Request) 
 	if len(input) > e.limits.InputBytes {
 		return result, ErrLimit
 	}
-	if err = e.acquire(ctx, id); err != nil {
-		return result, err
-	}
-	defer e.release(id)
+	// The call is bound to the module generation before any wait: Disable or
+	// Unload ends the wait for the shared budget, and a call admitted before a
+	// Disable stays canceled even if the module is enabled again meanwhile.
 	e.mu.Lock()
 	p := e.plugins[id]
 	if p == nil || !p.enabled || !slices.Contains(p.descriptor.Capabilities, request.Capability) {
@@ -343,10 +373,21 @@ func (e *Engine) Call(ctx context.Context, id string, request protocol.Request) 
 	}
 	generation := p.ctx
 	p.calls.Add(1)
+	e.mu.Unlock()
+	defer p.calls.Done()
+	if err = e.acquire(ctx, id, generation); err != nil {
+		return result, err
+	}
+	defer e.release(id)
+	e.mu.Lock()
+	if e.plugins[id] != p || generation.Err() != nil {
+		e.mu.Unlock()
+		return result, ErrUnavailable
+	}
 	p.running = true
 	e.mu.Unlock()
-	defer func() { e.mu.Lock(); p.running = false; e.mu.Unlock(); p.calls.Done() }()
-	call, done := e.invocation(ctx, e.limits.Timeout)
+	defer func() { e.mu.Lock(); p.running = false; e.mu.Unlock() }()
+	call, done := e.invocation(ctx, e.runTimeout(ctx))
 	defer done()
 	call = restrictServices(call, p.descriptor.Services)
 	stop := context.AfterFunc(generation, done)

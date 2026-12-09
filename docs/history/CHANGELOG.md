@@ -1,3 +1,17 @@
+## 0.0.140 — budget : désactivation et démarrage des fournisseurs (#28, #29)
+
+Refs #28, Refs #29, Refs #3. Revue GPT du lot 5a : deux défauts, à corriger avant le lot 5b.
+- **Désactivation d’un appel en attente (#28).** Un appel est désormais lié à la génération du module **avant** d’attendre le budget commun. Une désactivation ou un retrait interrompt aussitôt l’attente et rend les réservations. Un ancien appel reste annulé même si le module est réactivé juste après ; un nouvel appel réussit dès qu’une place se libère. La fermeture du moteur garde ses garanties.
+- **Démarrage d’un fournisseur (#29).**
+  - L’attente d’un moteur suit maintenant le délai de la requête (`runtime.NewWithLifetime`). Un moteur déjà démarré garde sa durée de vie propre et survit à la requête qui l’a lancé.
+  - La cause d’une annulation est conservée. Une saturation du budget devient un message temporaire (« Réessayez dans quelques instants ; aucun paquet n’est en cause »), en HTTP 503 avec `Retry-After` sur les parcours fournisseur. Les vrais défauts de démarrage gardent le diagnostic du paquet (502).
+  - Le test de démarrage garde sa limite de 3 s, mais celle-ci ne commence qu’une fois l’appel admis (`runtime.WithRunTimeout`) : une attente de place n’est plus prise pour un module lent.
+  - Mêmes règles pour le module TMDB (démarrage, recherche, fiche, catalogue).
+  - Dans la file d’identification, une saturation ne compte pas comme un échec du titre : la file réessaie après une courte pause.
+- **Tests.**
+  - Moteur : désactivation puis réactivation pendant l’attente, retrait pendant l’attente, nouvel appel qui réussit après libération ; admission arrêtée par la requête, moteur toujours utilisable après la fin de celle-ci.
+  - Serveur : fournisseur générique installé depuis un paquet signé, avec un budget d’un seul moteur déjà occupé. Une requête de 10 ms rend son délai sans attendre le budget. La saturation répond 503, `Retry-After` et « Réessayez », sans mettre le paquet en cause. La même recherche réussit dès que la place est libérée. Un vrai défaut garde le message du paquet.
+
 ## 0.0.139 — budget commun des extensions (E3 lot 5a)
 
 Refs #3. Revue GPT : lot 4 validé, #27 clôturée ; passer au lot 5 en partant des limites existantes, couvrir plusieurs extensions simultanées et garder les seuils définitifs pour les mesures sur ARM64.

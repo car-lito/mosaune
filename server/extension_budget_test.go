@@ -31,7 +31,7 @@ func TestEveryServerEngineUsesTheSharedBudget(t *testing.T) {
 		if strings.Contains(source, "DefaultLimits()") || strings.Contains(source, "Budget:") || strings.Contains(source, ".Budget =") {
 			t.Fatal("engine limits outside extensionLimits in", name)
 		}
-		if strings.Contains(source, "runtime.New(") && !strings.Contains(source, "extensionLimits()") {
+		if strings.Contains(source, "runtime.New") && !strings.Contains(source, "extensionLimits()") {
 			t.Fatal("engine created without the shared budget in", name)
 		}
 	}

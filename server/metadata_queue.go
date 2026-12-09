@@ -246,6 +246,12 @@ func (c *catalog) metadataStep(ctx context.Context, allowed func(string) bool) t
 	if ctx.Err() != nil || (errors.Is(err, errProviderDisabled) || errors.Is(err, errProviderModuleUnavailable)) || errors.Is(err, errProviderAccessDenied) {
 		return time.Second
 	} // Interrupted work stays pending, never a permanent error.
+	if errors.Is(err, errExtensionsBusy) {
+		// A full extension budget is temporary: no attempt is counted against
+		// this title; the queue waits a little and tries again.
+		_, _ = c.db.ExecContext(ctx, `UPDATE metadata_queue_state SET retry_at=?,message=?,updated=unixepoch() WHERE id=1`, time.Now().Add(5*time.Second).Unix(), truncate(err.Error(), 500))
+		return 5 * time.Second
+	}
 	if err != nil {
 		_, _ = c.db.ExecContext(ctx, `INSERT INTO metadata_failures(media_id,revision,attempts,retry_at,message) VALUES(?,?,1,?,?) ON CONFLICT(media_id) DO UPDATE SET attempts=CASE WHEN metadata_failures.revision=excluded.revision THEN metadata_failures.attempts+1 ELSE 1 END,revision=excluded.revision,retry_at=excluded.retry_at,message=excluded.message`, m.ID, m.Revision, time.Now().Add(time.Minute).Unix(), truncate(err.Error(), 500))
 		// Avoid hammering an unavailable or throttled provider with other titles.

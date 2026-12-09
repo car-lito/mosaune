@@ -143,7 +143,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		}
 		page, err := sp.Shelf(ctx, c.credential(ctx, p.Info().ID), input.Shelf, selector)
 		if err != nil {
-			problem(w, 502, err.Error())
+			providerProblem(w, err)
 			return
 		}
 		works, err := c.rememberPage(ctx, p.Info().ID, input.Kind, page, allowed)
@@ -190,7 +190,7 @@ func experienceRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		defer done()
 		profile, err := pp.Profile(ctx, c.credential(ctx, p.Info().ID), r.PathValue("id"), page)
 		if err != nil {
-			problem(w, 502, err.Error())
+			providerProblem(w, err)
 			return
 		}
 		// Works are grouped by the kinds families declare, in family order;

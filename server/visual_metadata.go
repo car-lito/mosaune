@@ -127,7 +127,7 @@ func visualRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		defer done()
 		people, err := resolver.ResolveArtist(ctx, input.Name)
 		if err != nil {
-			problem(w, 502, err.Error())
+			providerProblem(w, err)
 			return
 		}
 		unlock, err := providerCommit(ctx)

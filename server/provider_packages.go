@@ -90,7 +90,9 @@ func prepareProviderEngineFor(ctx context.Context, provider string, d protocol.D
 	if slices.Contains(d.Capabilities, visual.Capability) {
 		limits.InputBytes = 1 << 20
 	}
-	engine, err := runtime.New(context.Background(), limits)
+	// The request bounds the wait for an engine slot (#29); a started provider
+	// engine is long-lived and does not end with that request.
+	engine, err := runtime.NewWithLifetime(ctx, context.Background(), limits)
 	if err == nil {
 		err = engine.Load(ctx, d, code)
 	}
@@ -103,10 +105,11 @@ func prepareProviderEngineFor(ctx context.Context, provider string, d protocol.D
 	}
 	if err == nil && health {
 		// Health checks have no service grants, network, credentials or catalogue.
-		check, cancel := context.WithTimeout(ctx, 3*time.Second)
+		// The 3 s bound starts once the check is admitted: waiting for room in
+		// the shared budget is not a module defect (#29).
+		check := runtime.WithRunTimeout(ctx, 3*time.Second)
 		var result runtime.Result
 		result, err = engine.Call(check, d.ID, protocol.Request{Protocol: 1, ID: "package-check", Capability: packageformat.HealthCapability, Operation: "check", Payload: json.RawMessage(`{}`)})
-		cancel()
 		if err == nil {
 			var reply struct {
 				Version  string `json:"version"`
@@ -121,7 +124,7 @@ func prepareProviderEngineFor(ctx context.Context, provider string, d protocol.D
 		if engine != nil {
 			_ = engine.Close()
 		}
-		return nil, errors.New("Le nouveau module ne démarre pas correctement. La version précédente reste inchangée.")
+		return nil, extensionFailure(ctx, err, errors.New("Le nouveau module ne démarre pas correctement. La version précédente reste inchangée."))
 	}
 	return engine, nil
 }

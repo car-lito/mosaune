@@ -371,7 +371,7 @@ func (p *genericProvider) acquire(ctx context.Context) (*runtime.Engine, package
 		engine, err := prepareProviderEngineFor(ctx, p.id, p.pack.Manifest.Descriptor, p.pack.Code, true, entry.Choices)
 		if err != nil {
 			release()
-			return nil, packageformat.Package{}, nil, errGenericUnavailable
+			return nil, packageformat.Package{}, nil, extensionFailure(ctx, err, errGenericUnavailable)
 		}
 		p.engine = engine
 	}
@@ -504,7 +504,7 @@ func (p *genericProvider) call(ctx context.Context, capability, operation string
 		return nil, cause
 	}
 	if err != nil {
-		return nil, errors.New("Consultation interrompue ou module du fournisseur indisponible.")
+		return nil, extensionFailure(ctx, err, errors.New("Consultation interrompue ou module du fournisseur indisponible."))
 	}
 	if out.Response.Error != nil {
 		if serviceErr != nil {

@@ -118,7 +118,7 @@ func (c *catalog) matchAlbums(w http.ResponseWriter, r *http.Request, allowed fu
 		return
 	}
 	if err != nil {
-		problem(w, 502, err.Error())
+		providerProblem(w, err)
 		return
 	}
 	page := result.Page

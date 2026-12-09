@@ -128,7 +128,7 @@ func metadataRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 		}
 		result, err := p.Search(r.Context(), c.credential(r.Context(), p.Info().ID), MetadataQuery{Kind: m.Kind, Title: input.Query})
 		if err != nil {
-			problem(w, 502, err.Error())
+			providerProblem(w, err)
 			return
 		}
 		sendJSON(w, 200, result)
@@ -157,11 +157,11 @@ func metadataRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			return
 		}
 		if err = c.applyProvider(r.Context(), p, c.credential(r.Context(), p.Info().ID), m, input.ID, true); err != nil {
-			code := 502
 			if errors.Is(err, errRecognitionUndeclared) || errors.Is(err, errRecognitionLocal) {
-				code = 409
+				problem(w, 409, err.Error())
+			} else {
+				providerProblem(w, err)
 			}
-			problem(w, code, err.Error())
 			return
 		}
 		w.WriteHeader(204)

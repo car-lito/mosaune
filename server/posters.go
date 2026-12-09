@@ -220,7 +220,7 @@ func posterRoutes(mux *secureMux, c *catalog, allowed func(string) bool) {
 			defer done()
 			options, err := c.posterOptions(ctx, t)
 			if err != nil {
-				problem(w, 502, err.Error())
+				providerProblem(w, err)
 				return
 			}
 			found := false

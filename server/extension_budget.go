@@ -1,9 +1,40 @@
 package main
 
 import (
+	"context"
+	"errors"
 	runtime "mosaune/extensionkit/runtime"
+	"net/http"
 	"time"
 )
+
+// errExtensionsBusy is the visible form of runtime.ErrBudget: nothing is wrong
+// with the package, every extension slot was taken for the whole bounded wait.
+var errExtensionsBusy = errors.New("Les extensions sont très sollicitées en ce moment. Réessayez dans quelques instants ; aucun paquet n’est en cause.")
+
+// extensionFailure keeps the cause of a failed extension start or call: the
+// request's own cancellation, a temporary saturation of the shared budget,
+// otherwise fallback (a real package or module defect).
+func extensionFailure(ctx context.Context, err, fallback error) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	if errors.Is(err, runtime.ErrBudget) || errors.Is(err, errExtensionsBusy) {
+		return errExtensionsBusy
+	}
+	return fallback
+}
+
+// providerProblem answers a failed provider request: a saturation is a
+// temporary 503 with Retry-After, anything else stays a 502.
+func providerProblem(w http.ResponseWriter, err error) {
+	if errors.Is(err, errExtensionsBusy) {
+		w.Header().Set("Retry-After", "5")
+		problem(w, 503, err.Error())
+		return
+	}
+	problem(w, 502, err.Error())
+}
 
 // extensionBudget is shared by every WASI engine of the server (E3 lot 5).
 // Per-engine limits still bound each module; this budget bounds what all

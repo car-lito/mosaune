@@ -137,7 +137,7 @@ func (p *tmdbProvider) activeSearch(ctx context.Context, secret string, q Metada
 		return nil, serviceErr
 	}
 	if err != nil {
-		return nil, errors.New("Recherche interrompue ou moteur TMDB expérimental indisponible. Vérifiez son activation dans les extensions.")
+		return nil, extensionFailure(ctx, err, errors.New("Recherche interrompue ou moteur TMDB expérimental indisponible. Vérifiez son activation dans les extensions."))
 	}
 	if result.Response.Error != nil {
 		return nil, errors.New("L’extension TMDB n’a pas pu terminer cette recherche.")
@@ -228,7 +228,7 @@ func (p *tmdbProvider) extensionEngine(ctx context.Context) (*runtime.Engine, fu
 			}
 			p.extension.mu.Unlock()
 			release()
-			return nil, nil, errors.New("Le module TMDB ne démarre pas. Vérifiez ou restaurez son paquet dans les extensions.")
+			return nil, nil, extensionFailure(ctx, err, errors.New("Le module TMDB ne démarre pas. Vérifiez ou restaurez son paquet dans les extensions."))
 		}
 		p.extension.engine = engine
 	}
