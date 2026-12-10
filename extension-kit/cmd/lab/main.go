@@ -1,5 +1,7 @@
-// lab runs only the embedded, source-provided example. It never opens Mosaune's
-// catalogue or accepts arbitrary binary paths, credentials or network addresses.
+// lab runs only embedded modules built from this repository: the example and,
+// with -parallel, the official recognizers on synthetic names. It never opens
+// Mosaune's catalogue or accepts arbitrary binary paths, credentials or
+// network addresses.
 package main
 
 import (
@@ -138,7 +140,29 @@ func run() (report, error) {
 }
 func main() {
 	jsonOutput := flag.Bool("json", false, "Print measurements as JSON")
+	parallel := flag.Bool("parallel", false, "Run several embedded extensions at the same time inside one shared budget and measure them")
+	workers := flag.Int("engines", 2, "With -parallel: engines per extension (1-16)")
+	calls := flag.Int("calls", 20, "With -parallel: calls per engine (1-1000)")
+	jobs := flag.Int("jobs", defaultParallelBudget.Jobs, "With -parallel: simultaneous jobs allowed by the shared budget")
 	flag.Parse()
+	if *parallel {
+		budget := defaultParallelBudget
+		budget.Jobs = *jobs
+		budget.ModuleJobs = min(budget.ModuleJobs, budget.Jobs)
+		r, err := runParallel(context.Background(), parallelConfig{Workers: *workers, Calls: *calls, Budget: budget})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Le laboratoire n’a pas terminé :", err)
+			os.Exit(1)
+		}
+		if *jsonOutput {
+			encoder := json.NewEncoder(os.Stdout)
+			encoder.SetIndent("", "  ")
+			_ = encoder.Encode(r)
+			return
+		}
+		printParallel(r)
+		return
+	}
 	r, err := run()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Le laboratoire n’a pas terminé :", err)

@@ -1,3 +1,20 @@
+## 0.0.142 — part du cache par fournisseur et mesure en parallèle (E3 lot 5b)
+
+Refs #3. Revue GPT : lot 5a validé, #29 clôturée. Lot 5b : part du cache réseau par fournisseur, et scénario de mesure avec plusieurs extensions simultanées ; seuils définitifs réservés aux mesures ARM64 (5c).
+- **Cache réseau (`server/provider_cache.go`).** Les trois écritures du cache (réponses HTTP, références d’images, images conservées et leurs crédits) passent par `storeProviderCache`, dans une transaction.
+  - **Limites provisoires :** 16 Mio pour tous les fournisseurs (inchangé) et 4 Mio par fournisseur.
+  - **Part pleine :** le fournisseur libère d’abord ses propres entrées les plus proches de l’expiration. Les entrées des autres fournisseurs et les images conservées au-delà de l’expiration ne sont jamais supprimées ici ; ces images comptent pourtant dans les limites.
+  - **Si l’entrée ne tient pas** (plus grande que la part, part occupée par des images conservées, plafond global atteint), rien n’est écrit ni supprimé. Une conservation d’image échoue alors comme avant.
+  - Réécrire une clé ne la compte plus deux fois.
+- **Laboratoire (`extension-kit/cmd/lab -parallel`).**
+  - La démonstration et les trois modules officiels de reconnaissance tournent ensemble, chacun dans plusieurs moteurs, sous un budget commun aux valeurs provisoires du serveur.
+  - **Relevés :** par extension, temps de compilation, d’appel (attente comprise) et d’exécution (médiane, p95, max), refus et échecs ; pic du budget ; mémoire du processus (résidente et pic sous Linux, tas et mémoire réservée par Go partout).
+  - Sortie lisible ou `-json`. Aucun seuil n’est fixé.
+- **Tests.**
+  - Cache : éviction limitée au fournisseur concerné et aux entrées les plus anciennes ; autre fournisseur intact ; réécriture d’une clé ; entrée trop grande ; images conservées comptées mais jamais supprimées, refus sans modification ; plafond global ; entrées expirées supprimées ; aucune écriture du cache hors de `storeProviderCache` (contrôle du code).
+  - Laboratoire : scénario parallèle complet (4 extensions × 2 moteurs, budget réduit, aucun refus ni échec, comptes et pic du budget cohérents, mémoire relevée, résidente lue sous Linux) ; bornes des options ; calcul des médianes et p95.
+- **Exemple local (Windows amd64, 20 processeurs, 2 moteurs × 10 appels)** : compilation ~2 s pour la démonstration, ~0,23 s par module de reconnaissance ; appels médians de 19 à 79 ms ; tas Go au pic ~1,4 Gio. Ce n’est pas une mesure de référence : le lot 5c mesure sur le Pi.
+
 ## 0.0.141 — budget plein pendant l’installation ou la restauration (#29)
 
 Refs #29, Refs #3. Revue GPT : #28 validée et clôturée. Pour #29, l’installation et la restauration d’un paquet fournisseur répondaient encore `409` quand le budget commun était plein, comme pour un conflit de version.

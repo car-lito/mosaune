@@ -24,7 +24,7 @@ Ce document relève l’existant et propose un découpage. Les lots sont des pro
 | `extension-kit/acquisitionconfig` (`connectors`) et `acquisition_arr.go` | Connecteurs Radarr/Sonarr fixés par l’hôte ; transport HTTP natif dédié. | Un connecteur tiers est impossible sans modifier le noyau. |
 | `provider_authorizations.go`, `provider_tmdb_authorizations.go` | Autorisations réseau rattachées aux fournisseurs connus. | Pas d’attribution générique par source déclarée. |
 | Imports de composants médias | Format local **sans signature** ; seule réserve : préfixe `mosaune.*`. | Confiance des éditeurs à définir. |
-| Limites | Bornes par moteur et par appel. Pas de budget global (moteurs simultanés, mémoire totale, cache ou stockage par extension). | Exigé par E3. Budget commun d’exécution en 0.0.139 (lot 5a). |
+| Limites | Bornes par moteur et par appel. Pas de budget global (moteurs simultanés, mémoire totale, cache ou stockage par extension). | Exigé par E3. Budget commun d’exécution en 0.0.139 (lot 5a). Part du cache réseau par fournisseur et outil de mesure en 0.0.142 (lot 5b). |
 | Stockage privé et migrations | Pas de stockage privé par extension. Les mises à jour de composants fournis passent par des migrations écrites dans l’hôte (34–53), une par composant. | Une extension externe ne peut ni stocker ses données ni faire évoluer leur format. |
 
 ## Lots proposés
@@ -237,6 +237,9 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.139 (5a) :** `runtime.Budget`, partagé par tous les moteurs du serveur (`server/extension_budget.go`). Valeurs provisoires : 32 moteurs vivants, 8 travaux simultanés, 768 Mio de plafonds cumulés, 4 travaux par module, attente maximale de 10 s. Un test vérifie qu’aucun moteur du serveur n’est créé hors de ce budget. Détails et tests dans le [CHANGELOG](../history/CHANGELOG.md).
   - **0.0.140 (revue de 5a, #28 et #29) :** un appel est lié à la génération de son module avant d’attendre, donc une désactivation l’annule même après une réactivation immédiate. Le démarrage d’un moteur attend au plus la durée de la requête ; le moteur démarré garde sa propre durée de vie. Une saturation est rapportée comme temporaire (503, `Retry-After`, « Réessayez ») et ne compte pas comme un échec dans la file d’identification ; les vrais défauts gardent le diagnostic du paquet.
   - **0.0.141 (#29) :** même réponse temporaire (503, `Retry-After`) à l’installation et à la restauration d’un paquet fournisseur, sans rien modifier ; les conflits de version restent en 409.
+  - **0.0.142 (5b) :**
+    - **Cache réseau.** Toutes les écritures passent par `storeProviderCache` (`server/provider_cache.go`). Elle applique le plafond global (16 Mio) et une part par fournisseur (provisoire : 4 Mio). Quand sa part est pleine, un fournisseur libère d’abord ses propres entrées les plus proches de l’expiration ; il ne touche jamais celles des autres ni les images conservées. Si l’entrée ne tient toujours pas, rien n’est écrit.
+    - **Mesure.** `lab -parallel` fait tourner la démonstration et les trois modules de reconnaissance dans plusieurs moteurs simultanés, sous un budget commun. Il relève la mémoire du processus (résidente sous Linux, tas et mémoire réservée par Go), les temps de compilation, d’appel et d’exécution, et le pic du budget. Aucun seuil n’est fixé : c’est l’outil des mesures ARM64 du lot 5c.
 
 ## Décisions du propriétaire (30 novembre 2026)
 

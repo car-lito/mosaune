@@ -45,11 +45,7 @@ func (p *genericProvider) pinVisual(ctx context.Context, ref string, data []byte
 	}
 	raw, _ := json.Marshal(credit)
 	key := pinnedVisualKey(ref, imageID)
-	res, err := p.owner.db.ExecContext(ctx, `INSERT OR REPLACE INTO provider_cache(provider,key,body,expires) SELECT ?,?,?,? WHERE (SELECT COALESCE(SUM(length(body)),0) FROM provider_cache WHERE NOT (provider=? AND key=?))+?<16777216`, p.id, key, raw, time.Now().Add(7*24*time.Hour).Unix(), p.id, key, len(raw))
-	if err != nil {
-		return "", errPinnedImage
-	}
-	if n, e := res.RowsAffected(); e != nil || n != 1 {
+	if stored, err := storeProviderCache(ctx, p.owner.db, p.id, key, raw, time.Now().Add(7*24*time.Hour)); err != nil || !stored {
 		return "", errPinnedImage
 	}
 	return imageID, nil

@@ -213,8 +213,7 @@ func fetchProviderHTTP(ctx context.Context, c providerHTTPCall) ([]byte, int, er
 		if e = context.Cause(ctx); e != nil {
 			return nil, status, e
 		}
-		_, _ = c.DB.ExecContext(ctx, `DELETE FROM provider_cache WHERE expires<? AND NOT (key LIKE 'visual-image:v2:%' AND length(body)>0)`, time.Now().Unix())
-		_, _ = c.DB.ExecContext(ctx, `INSERT OR REPLACE INTO provider_cache(provider,key,body,expires) SELECT ?,?,?,? WHERE (SELECT COALESCE(SUM(length(body)),0) FROM provider_cache)+?<16777216`, c.Provider, c.CacheKey, body, time.Now().Add(c.TTL).Unix(), len(body))
+		_, _ = storeProviderCache(ctx, c.DB, c.Provider, c.CacheKey, body, time.Now().Add(c.TTL))
 	}
 	return body, status, nil
 }

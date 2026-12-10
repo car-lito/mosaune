@@ -172,6 +172,22 @@ Le script compile les trois modules WASI (démonstration, sonde de tests, TMDB),
 
 Le laboratoire accepte `-json` pour produire les mesures brutes. Pour le Pi, utiliser le même module avec le laboratoire Linux arm64 et conserver le rapport, puis mesurer aussi la mémoire résidente avec les outils système.
 
+### Extensions en parallèle (lot 5b)
+
+`lab -parallel` exécute en même temps plusieurs extensions embarquées : la démonstration (compilateur) et les trois modules officiels de reconnaissance films, séries et musique (interpréteur, comme dans le serveur), sur des noms de fichiers fictifs. Chaque extension tourne dans plusieurs moteurs simultanés, tous soumis à un même budget commun, avec les valeurs provisoires du serveur.
+
+```powershell
+go run ./cmd/lab -parallel -engines 2 -calls 20 -json
+```
+
+- `-engines` : moteurs par extension (1 à 16) ; `-calls` : appels par moteur (1 à 1000) ; `-jobs` : travaux simultanés autorisés par le budget.
+- **Relevés :**
+  - par extension : temps de compilation, temps d’appel (attente d’une place comprise) et temps d’exécution dans le module (médiane, p95, max) ;
+  - refus du budget et échecs ;
+  - pic d’utilisation du budget ;
+  - mémoire du processus : résidente et son pic sous Linux (`/proc/self/status`, donc sur le Pi), « indisponible » ailleurs ; tas et mémoire réservée par Go partout.
+- Aucun seuil n’est fixé ni vérifié : ces relevés serviront aux mesures ARM64 du lot 5c.
+
 ## Prochain passage vers les vrais fournisseurs
 
 1. Mesurer sur ARM64 et prévoir les limites du processus de travail, dont la compilation de code non fiable.

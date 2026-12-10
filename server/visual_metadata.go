@@ -74,8 +74,7 @@ func (c *catalog) visualImage(ctx context.Context, p MetadataProvider, ref strin
 	if imageID == "" {
 		ttl = 10 * time.Minute
 	}
-	_, _ = c.db.ExecContext(ctx, `DELETE FROM provider_cache WHERE expires<? AND NOT (key LIKE 'visual-image:v2:%' AND length(body)>0)`, time.Now().Unix())
-	_, _ = c.db.ExecContext(ctx, `INSERT OR REPLACE INTO provider_cache(provider,key,body,expires) SELECT ?,?,?,? WHERE (SELECT COALESCE(SUM(length(body)),0) FROM provider_cache)+?<16777216`, p.Info().ID, key, []byte(imageID), time.Now().Add(ttl).Unix(), len(imageID))
+	_, _ = storeProviderCache(ctx, c.db, p.Info().ID, key, []byte(imageID), time.Now().Add(ttl))
 	if err != nil || imageID == "" {
 		return nil, errors.New("Image indisponible.")
 	}

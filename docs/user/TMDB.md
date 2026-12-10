@@ -33,6 +33,6 @@ Depuis 0.0.11, l’identification continue en arrière-plan, un fichier à la fo
 
 Mosaune envoie les titres recherchés, l'année connue, puis les identifiants d'œuvre et numéros d'épisodes nécessaires. Il n'envoie ni chemins de dossiers ni fichiers audio/vidéo. Les requêtes passent par le serveur.
 
-Les réponses sont mises en cache sept jours (plafond de 16 Mio). Les images sont réduites à 640 pixels maximum, dédupliquées et conservées localement (plafond de 128 Mio). Une image invalide, trop grosse ou inaccessible est ignorée ; les informations textuelles restent utilisables. Pour retenter une affiche manquante, refaites une identification dans la fiche.
+Les réponses sont mises en cache sept jours. Ce cache est commun à tous les fournisseurs (plafond de 16 Mio), et chaque fournisseur en utilise au plus 4 Mio (valeur provisoire) ; au-delà, ses réponses les plus anciennes laissent la place aux nouvelles. Les images sont réduites à 640 pixels maximum, dédupliquées et conservées localement (plafond de 128 Mio). Une image invalide, trop grosse ou inaccessible est ignorée ; les informations textuelles restent utilisables. Pour retenter une affiche manquante, refaites une identification dans la fiche.
 
 L'API réelle reste à essayer avec votre clé ; le connecteur a été testé avec des réponses simulées. Cette étape ne corrige pas les pistes audio que le navigateur ne sait pas lire.
