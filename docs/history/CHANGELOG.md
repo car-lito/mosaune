@@ -1,3 +1,11 @@
+## 0.0.141 — budget plein pendant l’installation ou la restauration (#29)
+
+Refs #29, Refs #3. Revue GPT : #28 validée et clôturée. Pour #29, l’installation et la restauration d’un paquet fournisseur répondaient encore `409` quand le budget commun était plein, comme pour un conflit de version.
+- **Réponse.** Une saturation pendant l’installation ou la restauration répond maintenant `503` avec `Retry-After` et « Réessayez dans quelques instants ; aucun paquet n’est en cause ». Rien n’est modifié : le paquet installé reste le même. Les vrais conflits de version gardent `409` (et une version précédente altérée, `400`). Un seul aiguillage (`extensionProblem`) sert aux recherches et aux changements de paquet.
+- **Tests HTTP** (`TestPackageChangesReportAFullBudget`), fournisseur générique signé, budget d’un seul moteur déjà occupé :
+  - installation d’une mise à jour : `503`, `Retry-After`, « Réessayez », paquet inchangé et aucune réservation gardée ; conflit de version toujours `409` ; même requête réussie (`201`) dès qu’une place se libère ;
+  - restauration : mêmes contrôles, puis `204` et version précédente rétablie après libération.
+
 ## 0.0.140 — budget : désactivation et démarrage des fournisseurs (#28, #29)
 
 Refs #28, Refs #29, Refs #3. Revue GPT du lot 5a : deux défauts, à corriger avant le lot 5b.

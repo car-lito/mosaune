@@ -75,7 +75,7 @@ func (c *catalog) providerPackageRoutes(mux *secureMux) {
 			if errors.Is(err, errProviderRollbackCorrupt) {
 				status = 400
 			}
-			problem(w, status, err.Error())
+			extensionProblem(w, err, status)
 			return
 		}
 		if err := c.recomposeProvider(r.Context(), r.PathValue("provider")); err != nil {
@@ -273,7 +273,7 @@ func (c *catalog) packageUpload(w http.ResponseWriter, r *http.Request, p metada
 		return
 	}
 	if err := p.installPackage(r.Context(), pack, r.Header.Get("X-Mosaune-Previous-Checksum"), false); err != nil {
-		problem(w, 409, err.Error())
+		extensionProblem(w, err, 409)
 		return
 	}
 	if installed != nil {

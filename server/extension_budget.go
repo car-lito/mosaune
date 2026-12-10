@@ -28,12 +28,19 @@ func extensionFailure(ctx context.Context, err, fallback error) error {
 // providerProblem answers a failed provider request: a saturation is a
 // temporary 503 with Retry-After, anything else stays a 502.
 func providerProblem(w http.ResponseWriter, err error) {
+	extensionProblem(w, err, 502)
+}
+
+// extensionProblem answers with status, except for a full extension budget:
+// a temporary 503 with Retry-After, whatever the operation (a search, or the
+// installation or restoration of a package, whose real version conflicts
+// keep their 409).
+func extensionProblem(w http.ResponseWriter, err error, status int) {
 	if errors.Is(err, errExtensionsBusy) {
 		w.Header().Set("Retry-After", "5")
-		problem(w, 503, err.Error())
-		return
+		status = 503
 	}
-	problem(w, 502, err.Error())
+	problem(w, status, err.Error())
 }
 
 // extensionBudget is shared by every WASI engine of the server (E3 lot 5).
