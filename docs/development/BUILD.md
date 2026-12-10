@@ -20,6 +20,14 @@ Le build produit dans `build/` trois exécutables (Windows amd64, Linux amd64, L
 
 Le test minimal démarre **un serveur temporaire isolé**, sans fournisseur ni famille, crée son administrateur, installe Musique et vérifie un redémarrage. Il n’ouvre pas la base personnelle. Il nécessite le droit d’écouter et joindre une adresse locale ; un blocage par l’environnement de test doit être distingué d’un échec de l’application.
 
+## Laboratoire d’extensions
+
+```sh
+node scripts/build-lab.mjs
+```
+
+Depuis une copie neuve, sans `npm ci` (Node et Go suffisent), ce script compile d’abord les programmes WASI que le laboratoire embarque : les modules officiels déclarés dans `extension-kit/modules/bundled.go`, le fournisseur TMDB et la démonstration. Il construit ensuite `build/mosaune-extension-lab-{windows-amd64.exe,linux-amd64,linux-arm64}` sans CGO, puis lance sur la machine courante un court essai `-parallel` (`--no-run` l’évite). Cet essai vérifie seulement que le laboratoire fonctionne ; les mesures de référence se font sur le Pi avec l’exécutable Linux arm64 (lot 5c). Les tests du kit demandent d’autres programmes : utiliser `node scripts/project.mjs check`.
+
 ## Lancement volontaire
 
 ```sh
@@ -44,7 +52,7 @@ Le contexte est la racine. Vite et les modules Wasm sont construits dans les ét
 
 ## GitHub Actions
 
-Le workflow `.github/workflows/verify.yml` teste Windows/Linux, construit les trois binaires, contrôle les conteneurs HTTPS amd64 et arm64 sous émulation puis peut publier les préversions GHCR depuis main. Aucun job ne déploie sur un NAS. Les artefacts de test ne sont pas une release stable ; consulter le statut du commit précis avant téléchargement.
+Le workflow `.github/workflows/verify.yml` construit d’abord le laboratoire depuis la copie neuve du runner (Windows et Linux, avec l’essai parallèle), teste Windows/Linux, construit les trois binaires, contrôle les conteneurs HTTPS amd64 et arm64 sous émulation puis peut publier les préversions GHCR depuis main. Aucun job ne déploie sur un NAS. Les artefacts de test ne sont pas une release stable ; consulter le statut du commit précis avant téléchargement.
 
 ## Après une modification
 

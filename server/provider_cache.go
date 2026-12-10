@@ -28,16 +28,57 @@ const providerCacheKept = `(key LIKE 'visual-image:v2:%' AND length(body)>0)`
 // taken by kept entries, or global ceiling reached), nothing is written and
 // stored is false.
 func storeProviderCache(ctx context.Context, db *sql.DB, provider, key string, body []byte, expires time.Time) (stored bool, err error) {
-	size := int64(len(body))
-	limits := providerCacheLimits
-	if size > limits.PerProvider || size >= limits.Total {
-		return false, nil
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
+	if stored, err = putProviderCache(ctx, tx, provider, key, body, expires); err != nil || !stored {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// storeProviderImage keeps a fetched image and the cache entry that refers to
+// it as one result (#30): both are written in the same transaction, so a
+// refused entry leaves no new image in the shared artwork storage. An image
+// already stored there (same content) is reused and never removed. entry
+// builds the cache key and body from the image id.
+//
+// It returns the image id and its normalized bytes whenever the data is a
+// usable image, so a caller may still show it once without keeping it; stored
+// tells whether the image and its entry were written.
+func storeProviderImage(ctx context.Context, db *sql.DB, provider string, data []byte, entry func(imageID string) (string, []byte), expires time.Time) (imageID string, image []byte, stored bool, err error) {
+	imageID, image, err = prepareArtwork(data)
+	if err != nil || imageID == "" {
+		return "", nil, false, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return imageID, image, false, err
+	}
+	defer tx.Rollback()
+	if ok, err := insertArtwork(ctx, tx, imageID, image); err != nil || !ok {
+		return imageID, image, false, err
+	}
+	key, body := entry(imageID)
+	if ok, err := putProviderCache(ctx, tx, provider, key, body, expires); err != nil || !ok {
+		return imageID, image, false, err
+	}
+	if err = tx.Commit(); err != nil {
+		return imageID, image, false, err
+	}
+	return imageID, image, true, nil
+}
+
+// putProviderCache applies the limits inside the caller's transaction; the
+// caller commits only when stored is true.
+func putProviderCache(ctx context.Context, tx *sql.Tx, provider, key string, body []byte, expires time.Time) (stored bool, err error) {
+	size := int64(len(body))
+	limits := providerCacheLimits
+	if size > limits.PerProvider || size >= limits.Total {
+		return false, nil
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM provider_cache WHERE expires<? AND NOT `+providerCacheKept, time.Now().Unix()); err != nil {
 		return false, err
 	}
@@ -65,5 +106,5 @@ func storeProviderCache(ctx context.Context, db *sql.DB, provider, key string, b
 	if n, e := res.RowsAffected(); e != nil || n != 1 {
 		return false, e
 	}
-	return true, tx.Commit()
+	return true, nil
 }

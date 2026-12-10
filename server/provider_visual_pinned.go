@@ -39,13 +39,13 @@ func (p *genericProvider) pinVisual(ctx context.Context, ref string, data []byte
 		return "", err
 	}
 	defer unlock()
-	imageID, err := storeArtwork(ctx, p.owner.db, data)
-	if err != nil || imageID == "" {
-		return "", errPinnedImage
-	}
 	raw, _ := json.Marshal(credit)
-	key := pinnedVisualKey(ref, imageID)
-	if stored, err := storeProviderCache(ctx, p.owner.db, p.id, key, raw, time.Now().Add(7*24*time.Hour)); err != nil || !stored {
+	// Image and credit are written together: a refused credit leaves no new
+	// image behind, and an image already shared stays as it was (#30).
+	imageID, _, stored, err := storeProviderImage(ctx, p.owner.db, p.id, data, func(imageID string) (string, []byte) {
+		return pinnedVisualKey(ref, imageID), raw
+	}, time.Now().Add(7*24*time.Hour))
+	if err != nil || !stored {
 		return "", errPinnedImage
 	}
 	return imageID, nil

@@ -40,6 +40,10 @@ jobs:
           cache-dependency-path: |
             go.sum
             extension-kit/go.sum
+      # Before any other step, so the lab is built from the runner's fresh
+      # copy, without Wasm left by another build (#31).
+      - name: Construire le laboratoire d'extensions depuis la copie neuve
+        run: node scripts/build-lab.mjs
       - name: Installer les dépendances verrouillées
         run: npm ci
       - name: Vérifier le serveur, l'interface et le moteur d'extensions
@@ -70,6 +74,7 @@ jobs:
             build/mosaune-*-linux-amd64
             build/mosaune-*-linux-arm64
             build/mosaune-*-SHA256SUMS.txt
+            build/mosaune-extension-lab-linux-arm64
             build/THIRD-PARTY-NOTICES.txt
             build/example-recognition.mosaune.zip
             build/example-catalogue.mosaune.zip

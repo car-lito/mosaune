@@ -90,26 +90,40 @@ func normalizeArtwork(data []byte, maxSide int) ([]byte, error) {
 }
 
 func storeArtwork(ctx context.Context, db databaseAccess, data []byte) (string, error) {
-	normalized, err := normalizeArtwork(data, 640)
-	if err != nil || len(normalized) == 0 {
+	id, normalized, err := prepareArtwork(data)
+	if err != nil || id == "" {
 		return "", err
 	}
-	output := bytes.NewBuffer(normalized)
-	sum := sha256.Sum256(output.Bytes())
-	id := hex.EncodeToString(sum[:])
-	// Cap the shared image cache, not just each individual image.
-	_, err = db.ExecContext(ctx, `INSERT OR IGNORE INTO artwork(id,data) SELECT ?,? WHERE (SELECT COALESCE(SUM(length(data)),0) FROM artwork)+? <= 134217728`, id, output.Bytes(), output.Len())
-	if err != nil {
+	if ok, err := insertArtwork(ctx, db, id, normalized); err != nil || !ok {
 		return "", err
-	}
-	var exists int
-	if err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM artwork WHERE id=?`, id).Scan(&exists); err != nil {
-		return "", err
-	}
-	if exists == 0 {
-		return "", nil
 	}
 	return id, nil
+}
+
+// prepareArtwork normalizes an image and computes its shared identifier
+// without writing anything. An unusable image gives an empty id.
+func prepareArtwork(data []byte) (string, []byte, error) {
+	normalized, err := normalizeArtwork(data, 640)
+	if err != nil || len(normalized) == 0 {
+		return "", nil, err
+	}
+	sum := sha256.Sum256(normalized)
+	return hex.EncodeToString(sum[:]), normalized, nil
+}
+
+// insertArtwork adds a prepared image to the shared storage, or finds it
+// there already (same content, same id). It reports whether the image is
+// present afterwards; an existing image is never modified.
+func insertArtwork(ctx context.Context, db databaseAccess, id string, normalized []byte) (bool, error) {
+	// Cap the shared image cache, not just each individual image.
+	if _, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO artwork(id,data) SELECT ?,? WHERE (SELECT COALESCE(SUM(length(data)),0) FROM artwork)+? <= 134217728`, id, normalized, len(normalized)); err != nil {
+		return false, err
+	}
+	var exists int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM artwork WHERE id=?`, id).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists > 0, nil
 }
 
 func indexLocalMetadata(ctx context.Context, tx *sql.Tx, l library, rel string, md Metadata, picture []byte) error {

@@ -162,13 +162,15 @@ Ces chiffres concernent ce petit exemple local, sans HTTP, images ni lecture de 
 
 Ce sous-dossier reste un **module Go distinct**, désormais importé par le serveur 0.0.16 via un remplacement local. Ses tests ne sont pas exécutés par le `go test ./...` du dossier parent.
 
-Depuis extension-kit, avec Go installé :
+Depuis la racine du dépôt, avec Node et Go (pas besoin de `npm ci`) :
 
 ```powershell
-./scripts/build-lab.ps1
+node scripts/build-lab.mjs
 ```
 
-Le script compile les trois modules WASI (démonstration, sonde de tests, TMDB), exécute les tests du kit puis construit les trois laboratoires sans CGO. Les fichiers Wasm fournis localement sont des sorties de compilation ; pour un clone des sources, il faut les reconstruire avant de lancer directement les tests. Le paramètre `-Go` accepte un chemin explicite vers Go. Les versions sont verrouillées dans go.mod/go.sum et les licences sont dans licenses. Pour le serveur complet, utiliser aussi le script parent `scripts/build-app.ps1`.
+Le script compile d’abord tous les programmes WASI embarqués par le laboratoire : les modules officiels déclarés dans `modules/bundled.go` (même liste que le serveur), le fournisseur TMDB et la démonstration. Il construit ensuite `build/mosaune-extension-lab-windows-amd64.exe`, `-linux-amd64` et `-linux-arm64` sans CGO, puis lance un court essai `-parallel` sur la machine courante (`--no-run` l’évite). Il fonctionne depuis une copie neuve : les fichiers Wasm ne sont pas suivis par Git, ce sont des sorties de compilation. `MOSAUNE_GO` accepte un chemin explicite vers Go. La CI l’exécute sur Windows et Linux avant les tests.
+
+Les tests du kit demandent d’autres programmes de test : utiliser `node scripts/project.mjs check` (voir le [guide de construction](../docs/development/BUILD.md)). Les versions sont verrouillées dans go.mod/go.sum et les licences sont dans licenses.
 
 Le laboratoire accepte `-json` pour produire les mesures brutes. Pour le Pi, utiliser le même module avec le laboratoire Linux arm64 et conserver le rapport, puis mesurer aussi la mémoire résidente avec les outils système.
 

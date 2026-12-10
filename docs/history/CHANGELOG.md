@@ -1,3 +1,17 @@
+## 0.0.143 — images refusées par le quota et laboratoire reproductible (#30, #31)
+
+Refs #30, Refs #31, Refs #3. Revue GPT du lot 5b : deux défauts, à corriger avant les mesures sur le Pi.
+- **Images refusées par le quota (#30).** L’image et la référence qui la désigne étaient écrites séparément : quand la part du fournisseur refusait la référence, l’image restait dans le stockage commun sans rien qui l’utilise, et chaque refus en ajoutait une.
+  - **Une seule transaction.** `storeProviderImage` (`server/provider_cache.go`) écrit l’image et son entrée de cache ensemble. Si l’entrée est refusée (part ou plafond), tout est annulé : aucune nouvelle image ne reste. Une image déjà présente (même contenu, partagée avec une fiche, une playlist ou un autre fournisseur) n’est jamais modifiée ni supprimée.
+  - **Portraits crédités (`pinVisual`).** Image et crédit sont conservés ensemble ou pas du tout ; un refus échoue comme avant, sans trace.
+  - **Images des fiches (`visualImage`).** En cas de refus, l’image est affichée cette fois sans être conservée, et aucune entrée négative n’est écrite pour une image valide. Une image absente ou inutilisable garde son entrée négative de 10 minutes.
+  - **Tests** (`TestRefusedImageLeavesNoOrphan`) : part occupée par une entrée conservée ; cinq portraits distincts puis une image déjà partagée refusés sans changer le stockage commun ; même contrôle pour `visualImage`, image tout de même affichée ; après libération de la part, image et référence conservées ensemble, image partagée réutilisée sans copie, images conservées servies sans nouvelle requête. Le test échoue sans la correction.
+- **Laboratoire reproductible (#31).** L’ancien `extension-kit/scripts/build-lab.ps1` ne compilait que trois programmes WASI ; depuis une copie neuve, le laboratoire ne compilait pas, faute des modules officiels qu’il embarque.
+  - **Nouveau script** `node scripts/build-lab.mjs`, à la racine, sans `npm ci` : il compile les modules déclarés dans `modules/bundled.go` (même liste que le serveur), le fournisseur TMDB et la démonstration, puis le laboratoire Windows amd64, Linux amd64 et Linux arm64 sans CGO dans `build/`, et lance un court essai `-parallel` sur la machine courante. L’ancien script est retiré ; les tests du kit passent par `node scripts/project.mjs check`.
+  - **Vérifié** sur une copie des seuls fichiers suivis (sans aucun `.wasm`) sous Windows : les trois exécutables sont produits, celui pour Linux arm64 est bien un ELF AArch64, et l’essai parallèle réussit.
+  - **CI :** le script s’exécute en premier sur Windows et Linux, donc depuis la copie neuve du runner ; l’exécutable Linux arm64 du laboratoire rejoint les artefacts de test pour le lot 5c.
+  - Guides mis à jour : [construction](../development/BUILD.md) et [kit d’extensions](../../extension-kit/README.md).
+
 ## 0.0.142 — part du cache par fournisseur et mesure en parallèle (E3 lot 5b)
 
 Refs #3. Revue GPT : lot 5a validé, #29 clôturée. Lot 5b : part du cache réseau par fournisseur, et scénario de mesure avec plusieurs extensions simultanées ; seuils définitifs réservés aux mesures ARM64 (5c).

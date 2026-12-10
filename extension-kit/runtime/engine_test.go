@@ -29,7 +29,7 @@ func probe(t *testing.T, e *Engine) {
 	t.Helper()
 	code, err := os.ReadFile("testdata/probe.wasm")
 	if err != nil {
-		t.Fatal("build fixtures using scripts/build-lab.ps1:", err)
+		t.Fatal("build fixtures using node scripts/project.mjs check:", err)
 	}
 	if err = e.Load(context.Background(), protocol.Descriptor{ID: "test.probe", Version: "1.0.0", Capabilities: []string{"test.probe.v1"}, Services: []protocol.ServiceRequirement{{Name: "test.api.v1", Operations: []string{"get"}}}}, code); err != nil {
 		t.Fatal(err)

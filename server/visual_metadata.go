@@ -63,24 +63,26 @@ func (c *catalog) visualImage(ctx context.Context, p MetadataProvider, ref strin
 		return nil, e
 	}
 	defer unlock()
+	var image []byte
 	imageID := ""
 	if err == nil {
-		imageID, err = storeArtwork(ctx, c.db, raw)
+		// The image and its reference are written together (#30). When the
+		// cache share or the shared storage refuses them, nothing is kept and
+		// the image is only shown this time.
+		imageID, image, _, err = storeProviderImage(ctx, c.db, p.Info().ID, raw, func(imageID string) (string, []byte) {
+			return key, []byte(imageID)
+		}, time.Now().Add(7*24*time.Hour))
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	ttl := 7 * 24 * time.Hour
-	if imageID == "" {
-		ttl = 10 * time.Minute
-	}
-	_, _ = storeProviderCache(ctx, c.db, p.Info().ID, key, []byte(imageID), time.Now().Add(ttl))
 	if err != nil || imageID == "" {
+		// Short negative entry: a missing or unusable image isn't requested
+		// again on every view.
+		_, _ = storeProviderCache(ctx, c.db, p.Info().ID, key, []byte{}, time.Now().Add(10*time.Minute))
 		return nil, errors.New("Image indisponible.")
 	}
-	var data []byte
-	err = c.db.QueryRowContext(ctx, `SELECT data FROM artwork WHERE id=?`, imageID).Scan(&data)
-	return data, err
+	return image, nil
 }
 
 type ArtistResolver interface {

@@ -240,6 +240,7 @@ Ordre proposé : 1 → 2 → 3, puis 4, 5, 6 et 7. Le lot 1 est déjà requis et
   - **0.0.142 (5b) :**
     - **Cache réseau.** Toutes les écritures passent par `storeProviderCache` (`server/provider_cache.go`). Elle applique le plafond global (16 Mio) et une part par fournisseur (provisoire : 4 Mio). Quand sa part est pleine, un fournisseur libère d’abord ses propres entrées les plus proches de l’expiration ; il ne touche jamais celles des autres ni les images conservées. Si l’entrée ne tient toujours pas, rien n’est écrit.
     - **Mesure.** `lab -parallel` fait tourner la démonstration et les trois modules de reconnaissance dans plusieurs moteurs simultanés, sous un budget commun. Il relève la mémoire du processus (résidente sous Linux, tas et mémoire réservée par Go), les temps de compilation, d’appel et d’exécution, et le pic du budget. Aucun seuil n’est fixé : c’est l’outil des mesures ARM64 du lot 5c.
+  - **0.0.143 (revue de 5b, #30 et #31) :** une image et l’entrée de cache qui la désigne sont écrites dans la même transaction (`storeProviderImage`). Un refus de quota annule les deux : aucune image orpheline, et une image déjà partagée reste intacte. Le laboratoire se construit depuis une copie neuve avec `node scripts/build-lab.mjs`, jusqu’à l’exécutable Linux arm64 ; la CI le vérifie avant les autres étapes.
 
 ## Décisions du propriétaire (30 novembre 2026)
 
